@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from dataclasses import dataclass, field
 from typing import List, Optional, Sequence, Tuple
 
 from aiogram import Bot
-from aiogram.exceptions import TelegramAPIError
+from aiogram.exceptions import TelegramAPIError, TelegramRetryAfter
 
 from const import text as T
 from const.limits import MAX_TITLE
@@ -54,19 +55,25 @@ class DeliveryService:
     async def send_task(
         self, game: Game, giver: Participant, receiver: Participant
     ) -> bool:
-        try:
-            await self.bot.send_message(
-                giver.user_id, task_text(game, receiver, self.tz), parse_mode="HTML"
-            )
-        except TelegramAPIError as exc:
-            logger.warning(
-                "Не доставил задание участнику %s (%s): %s",
-                giver.display_name,
-                giver.user_id,
-                exc,
-            )
-            return False
-        return True
+        payload = task_text(game, receiver, self.tz)
+        for _attempt in (1, 2):
+            try:
+                await self.bot.send_message(giver.user_id, payload)
+                return True
+            except TelegramRetryAfter as exc:
+                # Telegram просит подождать — обычно при массовой рассылке.
+                wait = min(exc.retry_after, 30)
+                logger.info("Лимит Telegram: жду %s с и повторяю", wait)
+                await asyncio.sleep(wait + 0.2)
+            except TelegramAPIError as exc:
+                logger.warning(
+                    "Не доставил задание участнику %s (%s): %s",
+                    giver.display_name,
+                    giver.user_id,
+                    exc,
+                )
+                return False
+        return False
 
     async def send_tasks(
         self, game: Game, pairs: Sequence[Tuple[Participant, Participant]]
@@ -77,6 +84,8 @@ class DeliveryService:
                 report.delivered += 1
             else:
                 report.failed.append(giver)
+            # ~25 сообщений в секунду: ниже общего лимита Telegram (30/с).
+            await asyncio.sleep(0.04)
         logger.info(
             "Задания игры %s: доставлено %s, не доставлено %s",
             game.id,

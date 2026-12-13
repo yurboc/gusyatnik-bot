@@ -19,6 +19,7 @@ from db.repositories import GameRepository
 from fsm.sqlite_storage import SQLiteStorage
 from handlers import admin, common, game, errors, registration
 from middleware.app import AppMiddleware
+from middleware.throttle import ThrottleMiddleware
 from services.delivery_service import DeliveryService
 from services.game_service import GameService
 from services.reminder_service import ReminderService, reminder_loop
@@ -88,6 +89,9 @@ def build_dispatcher(
     middleware = AppMiddleware(db, settings, service, repo, delivery)
     dispatcher.message.outer_middleware(middleware)
     dispatcher.callback_query.outer_middleware(middleware)
+    # Только колбэки: двойной клик по кнопке не должен повторять действие.
+    # На текстовые сообщения лимит не ставим — иначе можно потерять пожелания.
+    dispatcher.callback_query.middleware(ThrottleMiddleware())
 
     dispatcher.include_router(common.router)
     dispatcher.include_router(registration.router)
