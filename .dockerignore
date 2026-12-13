@@ -1,0 +1,21 @@
+# Контекст сборки минимальный: ни venv, ни базы, ни секретов.
+.git
+.gitignore
+.archify
+.github
+venv
+.venv
+__pycache__
+*.pyc
+data
+backups
+logs
+tests
+docs
+.env
+.env.*
+*.db
+*.db-wal
+*.db-shm
+README.md
+AGENTS.md
