@@ -1,0 +1,152 @@
+# Архитектура: Telegram-бот «Гусятник»
+
+Версия 1.0. Источник требований — `docs/spec.md`.
+
+## 1. Обзор
+
+Один процесс: aiogram 3 (long polling) → роутеры → сервисы (доменная логика) → репозитории → SQLite.
+Никаких брокеров, кэшей и вебхуков. Всё состояние — в БД, включая FSM-диалоги, поэтому рестарт сервиса безопасен.
+
+```
+Telegram ──polling──► aiogram Dispatcher
+                        ├── middlewares (db, user, throttling)
+                        ├── routers
+                        │    ├── common   /start /help /cancel /status
+                        │    ├── registration  /join /wishes /leave
+                        │    ├── game     /ask /received /reveal /thanks
+                        │    └── admin    /newgame /draw /export /pairs /publish /exclude ...
+                        ├── services  GameService · DrawService · DeliveryService · ExportService
+                        └── storage   repositories → SQLite (WAL)
+```
+
+### 1.1. Почему так
+
+| Решение | Альтернативы | Обоснование |
+|---------|--------------|-------------|
+| aiogram 3 + long polling | python-telegram-bot; webhook | Один VPS без домена/TLS; aiogram 3 уже используется в `virtual-camp`, знакомый стек |
+| SQLite (WAL) | Postgres | 1 CPU / 1.8 ГБ, десятки участников; WAL даёт параллельные чтения, бэкап = копия файла |
+| Слои handlers → services → repos | «толстые» хендлеры | Жеребьёвку и права надо тестировать без Telegram; сервисы — чистые функции + БД |
+| FSM-состояния в SQLite | MemoryStorage, Redis | Рестарт не должен оставлять участника в «введите пожелания» навсегда |
+| Перестановка + отбраковка, откат на гамильтонов цикл | просто `random.shuffle` | Исключения (супруги) делают наивный шафл неверным; цикл гарантирует решение, если оно есть |
+| CSV, `;` + BOM | xlsx | Excel в русской локали открывает без танцев; нет зависимости от openpyxl |
+
+## 2. Данные
+
+```
+games
+  id INTEGER PK, chat_id INTEGER, title TEXT, status TEXT,          -- registration|drawn|finished|cancelled
+  budget TEXT, event_at TEXT, reg_deadline TEXT,
+  invite_code TEXT UNIQUE, created_by INTEGER, created_at TEXT,
+  drawn_at TEXT, draw_seed TEXT, invite_message_id INTEGER
+
+participants
+  id INTEGER PK, game_id INTEGER FK, user_id INTEGER, username TEXT,
+  display_name TEXT, wishes TEXT, about TEXT,
+  joined_at TEXT, received_at TEXT, revealed_at TEXT, thanks_sent INTEGER DEFAULT 0
+  UNIQUE(game_id, user_id)
+
+pairs
+  game_id INTEGER, giver_id INTEGER FK participants, receiver_id INTEGER FK participants
+  UNIQUE(game_id, giver_id), UNIQUE(game_id, receiver_id)          -- каждый дарит ровно одному и получает от одного
+
+exclusions
+  game_id INTEGER, a_id INTEGER, b_id INTEGER                      -- «не дарят друг другу»
+
+anon_messages
+  id INTEGER PK, game_id INTEGER, from_id INTEGER, to_id INTEGER,
+  text TEXT, created_at TEXT, delivered INTEGER DEFAULT 1
+
+pairs_audit  -- для /resetdraw и разбора инцидентов
+  id, game_id, giver_id, receiver_id, created_at
+```
+
+Индексы: `participants(game_id)`, `pairs(game_id)`, `anon_messages(game_id, from_id, to_id)`, `games(chat_id, status)`.
+
+`status`: `registration` → (draw) → `drawn` → (close) → `finished`; `cancelled` — из любого состояния админом.
+Отметки вручения живут в `participants.received_at`, отдельного статуса на пару не нужно.
+
+## 3. Ключевые сценарии
+
+### 3.1. Создание и регистрация
+
+1. `/newgame` в группе → FSM-диалог: название → бюджет (можно «-») → дата вручения (можно «-») → дедлайн регистрации.
+2. Бот создаёт `games` со `status=registration`, `invite_code` (8 символов base32), публикует в чат сообщение с deep-link кнопкой.
+3. Участник жмёт кнопку → личка бота → `start=join_<code>` → строка в `participants`.
+4. `/wishes` → FSM: пожелания → «о себе» → сохранение. `/cancel` в любой момент.
+
+### 3.2. Жеребьёвка
+
+```
+/draw (админ, в группе или личке)
+  ├─ проверки: статус registration, ≥3 участников, все исключения ссылаются на участников
+  ├─ build graph: разрешённые рёбра i→j (i≠j, пара не в exclusions)
+  ├─ attempt 1..N: shuffle(участники) → проверить, что перестановка допустима (отбраковка)
+  ├─ если N попыток не хватило: backtracking-поиск гамильтонова цикла со случайным порядком
+  ├─ нет решения → сообщение админу: какие участники «заперты» (степень 0), что делать
+  ├─ запись pairs (в транзакции), status=drawn, drawn_at, draw_seed
+  └─ DeliveryService: личка каждому дарителю (имя, пожелания, бюджет, дата)
+       └─ недоставленные → отчёт админу
+```
+
+Свойства, которые держит `draw.py`: биекция (каждый ровно один раз дарит и получает), нет `i→i`, нет запрещённых рёбер, равномерность по допустимым перестановкам при отбраковке.
+
+### 3.3. Анонимная переписка
+
+Участник состоит максимум в одной паре как даритель и одной как получатель. `/ask <текст>`:
+- если есть активное задание → сообщение уходит получателю;
+- получатель отвечает `/ask` → уходит дарителю (маршрут по `pairs`);
+- в тексте нет имён; лимит 20 сообщений на пару, дальше отказ.
+
+### 3.4. Вручение и раскрытие
+
+`/received` (или кнопка) → `received_at`, уведомление дарителю. Затем дарителю доступна кнопка «Раскрыть себя» → `revealed_at`, получателю приходит карточка. `/thanks <текст>` → публикация в чат игры (имя дарителя — только если `revealed_at` заполнен).
+
+### 3.5. Напоминания
+
+Планировщик — `asyncio`-таск в том же процессе (интервал 10 минут), состояние — в БД (`games.reg_deadline`, `event_at`, `reminders_sent`). Никакого APScheduler: один цикл, идемпотентность через таблицу `reminders(game_id, kind, sent_at)`.
+
+## 4. Права и безопасность
+
+- `ADMIN_IDS` в `.env` — глобальные админы; `games.created_by` — админ конкретной игры.
+- Проверка прав в декораторе `admin_only` (middleware), не в каждом хендлере.
+- Пожелания/пары отдаются только админу игры; участник видит ровно своего получателя.
+- Тексты от пользователей экранируются при HTML-разметке (`html.escape`), длина ограничена.
+- Anti-flood: простой throttle-middleware (не более 1 действия в 0.7 с на пользователя).
+- Токен только из `.env`, `.gitignore` исключает `.env`, `*.db`, `venv/`, `logs/`.
+
+## 5. Структура репозитория
+
+```
+docs/            spec.md · architecture.md · plan.md · tasks.md · decisions.md
+src/
+  bot_main.py    точка входа: config, dispatcher, роутеры, планировщик
+  config.py      чтение .env, dataclass Settings
+  const/text.py  все пользовательские тексты
+  const/states.py FSM-состояния
+  db/            schema.sql · database.py (aiosqlite pool-less) · repositories.py
+  fsm/sqlite_storage.py  BaseStorage поверх таблицы fsm_states
+  domain/draw.py       чистая жеребьёвка (+ исключения)
+  domain/models.py     dataclass-модели домена
+  services/      game_service.py · delivery_service.py · export_service.py · reminder_service.py
+  handlers/      common.py · registration.py · game.py · admin.py · errors.py
+  keyboards/     inline.py
+deploy/          gusyatnik-bot.service · install.sh
+tests/           test_draw.py · test_repositories.py · test_services.py
+```
+
+## 6. Обработка ошибок и наблюдаемость
+
+- `handlers/errors.py`: `@router.errors()` — логирует трейсбек, отвечает пользователю «что-то пошло не так», процесс живёт.
+- `TelegramForbiddenError` при рассылке — помечается как недоставка, не роняет жеребьёвку.
+- Логи: `INFO` на значимые действия (создание игры, жеребьёвка, доставка N/M), `ERROR` — трейсбеки.
+- Метрики не нужны (масштаб), но `journalctl -u gusyatnik-bot` должен быть читаемым.
+
+## 7. Риски
+
+| Риск | Митигация |
+|------|-----------|
+| Участник не запускал бота → задание не доставить | Требование deep-link-регистрации; отчёт админу о недоставке |
+| Нерешаемая конфигурация исключений | Явная диагностика до записи в БД; игра остаётся в registration |
+| Двойной `/draw` от двух админов одновременно | Транзакция + проверка статуса внутри неё; блокировка через `BEGIN IMMEDIATE` |
+| SQLite и конкурентные записи | WAL, короткие транзакции, один процесс |
+| Пользователь блокирует бота после жеребьёвки | Задание остаётся в БД, `/export` покажет пары |
