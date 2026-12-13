@@ -12,6 +12,7 @@ venv/
 .env.*
 !.env.example
 data/
+backups/
 *.db
 *.db-wal
 *.db-shm

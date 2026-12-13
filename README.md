@@ -8,6 +8,8 @@
 Один процесс, SQLite, long polling, никаких внешних сервисов. Работает на VPS
 в 1 CPU / 1.8 ГБ.
 
+<img src="docs/assets/bot-avatar-512.png" width="140" alt="Аватарка Гусятника">
+
 ## Как это выглядит
 
 **Организатор** (в чате клуба):
@@ -88,11 +90,36 @@ journalctl -u gusyatnik-bot -f  # или journalctl --user -u gusyatnik-bot -f
 Если `.env` ещё нет — создаст из `.env.example`, дальше его нужно заполнить
 и перезапустить сервис.
 
+## Бренд и настройка бота
+
+Идея аватарки, палитра, тексты и чек-лист BotFather — в `docs/branding.md`.
+Название, краткое и полное описание применяются скриптом:
+
+```bash
+cd src && python ../deploy/setup_bot.py
+```
+
+Аватарку Bot API менять не умеет: @BotFather → `/setuserpic` →
+`docs/assets/bot-avatar-512.png`. Перегенерировать картинку:
+`python tools/make_avatar.py` (нужен Pillow, в рантайме бота не используется).
+
+## Бэкапы
+
+```bash
+deploy/backup.sh                    # снимок в backups/, хранит 14 последних
+crontab -e                          # 0 4 * * * /path/to/deploy/backup.sh
+```
+
+Если в системе есть `sqlite3`, снимок делается онлайн (`.backup`, безопасно
+при работающем боте); иначе скрипт копирует файл и предупреждает — на этом
+хосте `sqlite3` не установлен, так что для честного бэкапа лучше
+`apt install sqlite3`.
+
 ## Разработка
 
 ```bash
 source venv/bin/activate
-pytest                                   # 32 теста, включая сквозной сценарий
+pytest                                   # 37 тестов, включая сквозной сценарий
 black --check src tests
 flake8 src tests
 ```
