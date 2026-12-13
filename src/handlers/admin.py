@@ -155,13 +155,13 @@ async def newgame_reg_deadline(
         )
         await service.repo.set_invite_message(game.id, sent.message_id)
     else:
+        # Два сообщения: первое — чистая карточка для пересылки в чат клуба,
+        # второе — инструкция организатору (её пересылать не нужно).
         await message.answer(
-            T.NEW_GAME_DM.format(
-                title=T.e(game.title),
-                game_id=game.id,
-                details=details,
-                link=link,
-            )
+            T.INVITE_FORWARD.format(title=T.e(game.title), details=details, link=link)
+        )
+        await message.answer(
+            T.ORGANIZER_DM_HELP.format(title=T.e(game.title), game_id=game.id)
         )
     logger.info("Создана игра %s, чат %s", game.id, game.chat_id)
 

@@ -236,10 +236,13 @@ async def test_end_to_end(app):
     dm_game = await repo.last_game_of_admin(1)
     assert dm_game is not None and dm_game.chat_id == 0
     assert dm_game.has_chat is False
-    invite = bot.session.texts(1)[-1]
-    assert "Ссылка для участников" in invite
-    assert "join_" in invite
+    dm_texts = bot.session.texts(1)
+    invite, organizer_note = dm_texts[-2], dm_texts[-1]
+    assert "join_" in invite and "Собираем гусятник" in invite
     assert "<code>" not in invite  # ссылка должна остаться кликабельной
+    assert "/draw" not in invite  # карточка для пересылки — без инструкций
+    assert "Ты организатор" in organizer_note
+    assert "/draw" in organizer_note
 
     for offset, name in enumerate(["Даша", "Егор", "Женя"], start=200):
         update_id += 1
