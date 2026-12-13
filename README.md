@@ -76,9 +76,13 @@ cd src && python bot_main.py --check
 ## Деплой на VPS (systemd)
 
 ```bash
-sudo deploy/install.sh          # venv, зависимости, .env, unit, запуск
-sudo journalctl -u gusyatnik-bot -f
+sudo deploy/install.sh          # системный юнит в /etc/systemd/system
+deploy/install.sh --user        # пользовательский юнит (~/.config/systemd/user)
+journalctl -u gusyatnik-bot -f  # или journalctl --user -u gusyatnik-bot -f
 ```
+
+Пользовательский режим требует `sudo loginctl enable-linger $USER`, иначе сервис
+остановится при выходе из сессии. Боевой экземпляр клуба крутится именно так.
 
 Скрипт подставляет текущий путь и пользователя в `deploy/gusyatnik-bot.service.template`.
 Если `.env` ещё нет — создаст из `.env.example`, дальше его нужно заполнить

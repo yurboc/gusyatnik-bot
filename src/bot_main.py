@@ -9,6 +9,9 @@ import sys
 from aiogram import Bot, Dispatcher
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
+from aiogram.exceptions import TelegramAPIError
+from aiogram.types import BotCommand, BotCommandScopeAllGroupChats
+from aiogram.types import BotCommandScopeDefault
 
 from config import Settings, load_settings
 from db.database import Database
@@ -21,6 +24,49 @@ from services.game_service import GameService
 from services.reminder_service import ReminderService, reminder_loop
 
 logger = logging.getLogger(__name__)
+
+PARTICIPANT_COMMANDS = [
+    BotCommand(command="start", description="Приветствие и вход по ссылке"),
+    BotCommand(command="wishes", description="Пожелания к подарку"),
+    BotCommand(command="status", description="Мои игры"),
+    BotCommand(command="ask", description="Анонимно написать получателю"),
+    BotCommand(command="hint", description="Анонимно намекнуть дарителю"),
+    BotCommand(command="received", description="Подарок получен"),
+    BotCommand(command="reveal", description="Раскрыть себя получателю"),
+    BotCommand(command="thanks", description="Поблагодарить в чат"),
+    BotCommand(command="leave", description="Выйти из игры до жеребьёвки"),
+    BotCommand(command="help", description="Справка"),
+]
+
+ORGANIZER_COMMANDS = [
+    BotCommand(command="newgame", description="Создать игру в этом чате"),
+    BotCommand(command="exclude", description="Запретить обмен между двумя"),
+    BotCommand(command="exclusions", description="Список запретов"),
+    BotCommand(command="draw", description="Провести жеребьёвку"),
+    BotCommand(command="pairs", description="Кто кому дарит (в личку)"),
+    BotCommand(command="export", description="Экспорт участников и пар в CSV"),
+    BotCommand(command="publish", description="Опубликовать итоги"),
+    BotCommand(command="close", description="Завершить игру"),
+    BotCommand(command="cancelgame", description="Отменить игру"),
+]
+
+PRIVATE_MENU = [
+    command
+    for command in PARTICIPANT_COMMANDS + ORGANIZER_COMMANDS
+    if command.command != "newgame"
+]
+GROUP_MENU = ORGANIZER_COMMANDS + [
+    BotCommand(command="help", description="Справка"),
+]
+
+
+async def setup_commands(bot: Bot) -> None:
+    """Меню команд в клиенте: участнику и организатору — разное."""
+    try:
+        await bot.set_my_commands(PRIVATE_MENU, scope=BotCommandScopeDefault())
+        await bot.set_my_commands(GROUP_MENU, scope=BotCommandScopeAllGroupChats())
+    except TelegramAPIError:
+        logger.warning("Не удалось обновить меню команд", exc_info=True)
 
 
 def setup_logging(level: str) -> None:
@@ -84,6 +130,7 @@ async def run(check_only: bool = False) -> int:
 
     try:
         await bot.delete_webhook(drop_pending_updates=False)
+        await setup_commands(bot)
         await dispatcher.start_polling(
             bot, allowed_updates=dispatcher.resolve_used_update_types()
         )
