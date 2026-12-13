@@ -339,17 +339,9 @@ async def pairs_handler(
     if not game.is_drawn:
         await message.answer(T.PAIRS_NOT_DRAWN)
         return
-    participants = await repo.list_participants(game.id)
-    pairs = await repo.list_pairs(game.id)
-    lines = pairs_lines(participants, pairs, mention=False)
-    body = T.PAIRS_HEADER.format(
-        title=T.e(game.title), lines="\n".join(lines) or T.PAIRS_EMPTY
+    await message.answer(
+        T.PAIRS_CONFIRM, reply_markup=confirm_keyboard("pairs", game.id)
     )
-    if message.chat.type == "private":
-        await message.answer(body)
-    else:
-        await message.bot.send_message(message.from_user.id, body)
-        await message.answer("Отправил список пар в личку.")
 
 
 @router.message(Command("export"))
@@ -366,15 +358,25 @@ async def export_handler(
     if not participants:
         await message.answer(T.EXPORT_EMPTY)
         return
-    pairs = await repo.list_pairs(game.id)
-    payload = build_csv_bytes(game, participants, pairs)
+    full = "full" in (command.args or "").split()
+    if full:
+        await message.answer(
+            T.EXPORT_FULL_CONFIRM, reply_markup=confirm_keyboard("exportfull", game.id)
+        )
+        return
+    payload = build_csv_bytes(game, participants, include_pairs=False)
+    await _send_csv(message, game, payload)
+    if message.chat.type != "private":
+        await message.answer("Файл отправил в личку.")
+
+
+async def _send_csv(message: Message, game: Game, payload: bytes) -> None:
     document = BufferedInputFile(payload, filename=f"gusyatnik_{game.id}.csv")
     caption = T.EXPORT_CAPTION.format(title=game.title)
     if message.chat.type == "private":
         await message.answer_document(document, caption=caption)
     else:
         await message.bot.send_document(message.from_user.id, document, caption=caption)
-        await message.answer("Файл отправил в личку.")
 
 
 @router.message(Command("publish"))
@@ -550,6 +552,33 @@ async def confirm_callback(
     if action == "reset":
         await service.reset_draw(game.id)
         text = T.DRAW_RESET_DONE
+    elif action == "pairs":
+        if not game.is_drawn:
+            text = T.PAIRS_NOT_DRAWN
+        else:
+            participants = await repo.list_participants(game.id)
+            pairs = await repo.list_pairs(game.id)
+            lines = pairs_lines(participants, pairs, mention=False)
+            body = T.PAIRS_HEADER.format(
+                title=T.e(game.title), lines="\n".join(lines) or T.PAIRS_EMPTY
+            )
+            await query.bot.send_message(query.from_user.id, body)
+            text = T.PAIRS_SENT_DM
+    elif action == "exportfull":
+        participants = await repo.list_participants(game.id)
+        payload = build_csv_bytes(
+            game,
+            participants,
+            await repo.list_pairs(game.id),
+            include_pairs=True,
+        )
+        document = BufferedInputFile(payload, filename=f"gusyatnik_{game.id}-full.csv")
+        await query.bot.send_document(
+            query.from_user.id,
+            document,
+            caption=T.EXPORT_CAPTION.format(title=game.title),
+        )
+        text = T.EXPORT_SENT_DM
     elif action == "publish":
         participants = await repo.list_participants(game.id)
         pairs = await repo.list_pairs(game.id)

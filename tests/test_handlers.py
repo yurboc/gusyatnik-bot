@@ -115,7 +115,7 @@ async def app(tmp_path):
         session=MockSession(),
         default=DefaultBotProperties(parse_mode=ParseMode.HTML),
     )
-    dispatcher, _ = build_dispatcher(settings, db, bot)
+    dispatcher, _ = build_dispatcher(settings, db, bot, throttle_interval=0.0)
     yield dispatcher, bot, db, settings
     await db.close()
     await bot.session.close()
@@ -175,6 +175,15 @@ async def test_end_to_end(app):
     assert len(await repo.list_pairs(game.id)) == 3
     task_messages = [text for text in bot.session.texts() if "Твой получатель" in text]
     assert len(task_messages) == 3
+
+    # 4b. Распределение по умолчанию не показывается: только по подтверждению
+    await send(1, group_id, "/pairs", "supergroup")
+    assert "Показать распределение" in bot.session.texts(group_id)[-1]
+    update_id += 1
+    await dispatcher.feed_update(
+        bot, make_callback(update_id, 1, group_id, f"confirm:pairs:{game.id}")
+    )
+    assert any("Пары в игре" in text for text in bot.session.texts(1))
 
     # 5. Экспорт — только организатору в личку
     await send(1, group_id, "/export", "supergroup")
@@ -248,9 +257,3 @@ async def test_end_to_end(app):
     admin_texts = bot.session.texts(1)
     assert any("Итоги гусятника" in text for text in admin_texts)
     assert any("Перешли это сообщение" in text for text in admin_texts)
-
-    # 11. Благодарность в игре без чата пересылается организатору
-    dm_pairs = await repo.list_pairs(dm_game.id)
-    receiver = await repo.get_participant_by_id(dm_pairs[0].receiver_id)
-    await send(receiver.user_id, receiver.user_id, "/thanks Спасибо за термос")
-    assert any("Благодарность из игры" in text for text in bot.session.texts(1))

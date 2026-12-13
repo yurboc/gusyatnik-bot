@@ -114,9 +114,11 @@ async def test_export_csv(db):
     await service.repo.set_received(participants[0].id)
     pairs = await service.repo.list_pairs(game.id)
 
-    text = build_csv(game, await service.repo.list_participants(game.id), pairs)
+    # По умолчанию — без распределения: только состав, пожелания и статусы.
+    text = build_csv(game, await service.repo.list_participants(game.id))
     lines = text.strip().splitlines()
     assert lines[0].startswith("game_id;game;status")
+    assert "gives_to" not in lines[0]
     assert len(lines) == 4
 
     import csv
@@ -127,9 +129,15 @@ async def test_export_csv(db):
     row = next(r for r in rows if r["wishes"] == "термос; большой")
     assert row["about"] == "горы"
     assert row["received"] == "да"
-    assert row["gives_to"]
+    assert "gives_to" not in row
 
-    payload = build_csv_bytes(game, participants, pairs)
+    # Полный экспорт с парами — только по явному запросу.
+    full = build_csv(game, participants, pairs, include_pairs=True)
+    assert "gives_to" in full.splitlines()[0]
+    full_rows = list(csv.DictReader(io.StringIO(full), delimiter=";"))
+    assert all(r["gives_to"] for r in full_rows)
+
+    payload = build_csv_bytes(game, participants, pairs, include_pairs=True)
     assert payload.startswith(b"\xef\xbb\xbf")
     assert payload.decode("utf-8-sig").startswith("game_id;")
     assert len(pairs) == 3

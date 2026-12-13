@@ -19,7 +19,7 @@ from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMar
 from aiogram.types import Message
 
 from const import text as T
-from const.limits import MAX_ANON_PER_PAIR, MAX_ASK, MAX_THANKS
+from const.limits import MAX_ANON_PER_PAIR, MAX_ASK
 from db.repositories import GameRepository
 from domain.models import Game, Pair, Participant
 from keyboards.inline import reveal_keyboard
@@ -337,77 +337,3 @@ async def _anon_command(
         await message.answer(T.ASK_UNDELIVERED)
         return
     await message.answer(T.ASK_SENT_TO_RECEIVER if as_giver else T.HINT_SENT_TO_GIVER)
-
-
-# --- благодарность ---
-
-
-@router.message(Command("thanks"))
-async def thanks_handler(
-    message: Message,
-    command: CommandObject,
-    service: GameService,
-    repo: GameRepository,
-) -> None:
-    user = message.from_user
-    if user is None:
-        return
-    game_id, body = split_payload(command.args or "")
-    if not body:
-        await message.answer(T.ASK_USAGE)
-        return
-    if len(body) > MAX_THANKS:
-        await message.answer(T.THANKS_TOO_LONG.format(limit=MAX_THANKS))
-        return
-
-    contexts = await all_contexts(repo, user.id, as_giver=False)
-    if not contexts:
-        await message.answer(T.THANKS_NO_PAIR)
-        return
-    context, choices = _select(contexts, game_id)
-    if context is None and game_id is not None:
-        await message.answer(T.GAME_NOT_IN_LIST.format(game_id=game_id))
-        return
-    if context is None:
-        await message.answer(
-            T.GAMES_CHOOSE_MANY.format(
-                items=games_list(choices), example="/thanks #3 текст"
-            )
-        )
-        return
-
-    giver = await repo.get_participant_by_id(context.pair.giver_id)
-    if giver is not None and giver.revealed_at is not None:
-        payload = T.THANKS_PUBLIC.format(text=T.e(body), name=T.e(giver.display_name))
-    else:
-        payload = T.THANKS_PUBLIC_ANON.format(text=T.e(body))
-    if not context.game.has_chat:
-        # Игра создана в личке: публикацию делает организатор.
-        try:
-            await message.bot.send_message(
-                context.game.created_by,
-                T.THANKS_TO_ADMIN.format(
-                    title=T.e(context.game.title),
-                    text=T.e(body),
-                    name=T.e(context.participant.display_name),
-                ),
-            )
-        except Exception:  # noqa: BLE001
-            logger.warning(
-                "Не смог переслать благодарность организатору %s",
-                context.game.created_by,
-            )
-            await message.answer(T.THANKS_FAILED)
-            return
-        await message.answer(T.THANKS_FORWARDED)
-        return
-
-    try:
-        await message.bot.send_message(context.game.chat_id, payload)
-    except Exception:  # noqa: BLE001
-        logger.warning(
-            "Не смог опубликовать благодарность в чат %s", context.game.chat_id
-        )
-        await message.answer(T.THANKS_FAILED)
-        return
-    await message.answer(T.THANKS_SENT)

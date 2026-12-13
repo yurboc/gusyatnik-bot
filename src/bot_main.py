@@ -35,7 +35,6 @@ PARTICIPANT_COMMANDS = [
     BotCommand(command="hint", description="Анонимно намекнуть дарителю"),
     BotCommand(command="received", description="Подарок получен"),
     BotCommand(command="reveal", description="Раскрыть себя получателю"),
-    BotCommand(command="thanks", description="Поблагодарить в чат"),
     BotCommand(command="leave", description="Выйти из игры до жеребьёвки"),
     BotCommand(command="help", description="Справка"),
 ]
@@ -45,8 +44,8 @@ ORGANIZER_COMMANDS = [
     BotCommand(command="exclude", description="Запретить обмен между двумя"),
     BotCommand(command="exclusions", description="Список запретов"),
     BotCommand(command="draw", description="Провести жеребьёвку"),
-    BotCommand(command="pairs", description="Кто кому дарит (в личку)"),
-    BotCommand(command="export", description="Экспорт участников и пар в CSV"),
+    BotCommand(command="pairs", description="Распределение (с подтверждением)"),
+    BotCommand(command="export", description="CSV состава (full — с парами)"),
     BotCommand(command="publish", description="Опубликовать итоги"),
     BotCommand(command="close", description="Завершить игру"),
     BotCommand(command="cancelgame", description="Отменить игру"),
@@ -80,7 +79,10 @@ def setup_logging(level: str) -> None:
 
 
 def build_dispatcher(
-    settings: Settings, db: Database, bot: Bot
+    settings: Settings,
+    db: Database,
+    bot: Bot,
+    throttle_interval: float = 0.6,
 ) -> tuple[Dispatcher, DeliveryService]:
     repo = GameRepository(db)
     service = GameService(db)
@@ -93,7 +95,7 @@ def build_dispatcher(
     dispatcher.callback_query.outer_middleware(middleware)
     # Только колбэки: двойной клик по кнопке не должен повторять действие.
     # На текстовые сообщения лимит не ставим — иначе можно потерять пожелания.
-    dispatcher.callback_query.middleware(ThrottleMiddleware())
+    dispatcher.callback_query.middleware(ThrottleMiddleware(throttle_interval))
 
     dispatcher.include_router(common.router)
     dispatcher.include_router(registration.router)
