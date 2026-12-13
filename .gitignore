@@ -27,3 +27,9 @@ logs/
 
 # archify working folder
 .archify/
+
+# archify receipts
+docs/*.finalize.json
+docs/*.finalize-summary.json
+docs/*.delivery.json
+docs/*.browser-check.json
