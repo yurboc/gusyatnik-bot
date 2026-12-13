@@ -134,6 +134,11 @@ class Game:
     def is_active(self) -> bool:
         return self.status in ACTIVE_STATUSES
 
+    @property
+    def has_chat(self) -> bool:
+        """Игра привязана к группе, где бот состоит (chat_id=0 — игра из лички)."""
+        return self.chat_id != 0
+
 
 @dataclass
 class Participant:

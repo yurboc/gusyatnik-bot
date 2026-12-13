@@ -58,15 +58,15 @@ async def newgame_handler(
     service: GameService,
     settings: Settings,
 ) -> None:
-    if message.chat.type == "private":
-        await message.answer(T.NEWGAME_ONLY_GROUP)
-        return
-    existing = await service.repo.active_game_in_chat(message.chat.id)
-    if existing is not None:
-        await message.answer(T.NEWGAME_EXISTS.format(title=T.e(existing.title)))
-        return
+    chat_id = 0
+    if message.chat.type != "private":
+        existing = await service.repo.active_game_in_chat(message.chat.id)
+        if existing is not None:
+            await message.answer(T.NEWGAME_EXISTS.format(title=T.e(existing.title)))
+            return
+        chat_id = message.chat.id
     await state.set_state(NewGame.title)
-    await state.update_data(chat_id=message.chat.id)
+    await state.update_data(chat_id=chat_id)
     await message.answer(T.ASK_TITLE)
 
 
@@ -135,8 +135,9 @@ async def newgame_reg_deadline(
     user = message.from_user
     if user is None:
         return
+    stored_chat_id = data.get("chat_id")
     game = await service.create_game(
-        chat_id=int(data.get("chat_id") or message.chat.id),
+        chat_id=int(stored_chat_id if stored_chat_id is not None else 0),
         title=str(data.get("title") or "Гусятник"),
         created_by=user.id,
         budget=data.get("budget"),
@@ -145,15 +146,24 @@ async def newgame_reg_deadline(
     )
     me = await message.bot.me()
     link = f"https://t.me/{me.username}?start=join_{game.invite_code}"
-    sent = await message.bot.send_message(
-        game.chat_id,
-        T.INVITE_TEXT.format(
-            title=T.e(game.title), details=game_details(game, settings.timezone)
-        ),
-        reply_markup=invite_keyboard(link),
-    )
-    await service.repo.set_invite_message(game.id, sent.message_id)
-    logger.info("Создана игра %s в чате %s", game.id, game.chat_id)
+    details = game_details(game, settings.timezone)
+    if game.has_chat:
+        sent = await message.bot.send_message(
+            game.chat_id,
+            T.INVITE_TEXT.format(title=T.e(game.title), details=details),
+            reply_markup=invite_keyboard(link),
+        )
+        await service.repo.set_invite_message(game.id, sent.message_id)
+    else:
+        await message.answer(
+            T.NEW_GAME_DM.format(
+                title=T.e(game.title),
+                game_id=game.id,
+                details=details,
+                link=link,
+            )
+        )
+    logger.info("Создана игра %s, чат %s", game.id, game.chat_id)
 
 
 # --- жеребьёвка ---
@@ -544,17 +554,26 @@ async def confirm_callback(
         participants = await repo.list_participants(game.id)
         pairs = await repo.list_pairs(game.id)
         lines = pairs_lines(participants, pairs, mention=True)
-        text = T.PUBLISH_TEXT.format(
+        body = T.PUBLISH_TEXT.format(
             title=T.e(game.title), lines="\n".join(lines) or "—"
         )
-        await query.bot.send_message(game.chat_id, text)
-        text = T.PUBLISH_DONE
+        if game.has_chat:
+            await query.bot.send_message(game.chat_id, body)
+            text = T.PUBLISH_DONE
+        else:
+            # Бота в чате нет: отдаём готовый текст организатору для пересылки.
+            await query.bot.send_message(
+                query.from_user.id, body + "\n\n" + T.PUBLISH_DM_NOTE
+            )
+            text = T.PUBLISH_DM_SENT
     elif action == "close":
         await repo.set_status(game.id, STATUS_FINISHED)
-        await query.bot.send_message(
-            game.chat_id, T.CLOSE_DONE.format(title=T.e(game.title))
-        )
-        text = T.CLOSE_DONE.format(title=T.e(game.title))
+        if game.has_chat:
+            done = T.CLOSE_DONE.format(title=T.e(game.title))
+            await query.bot.send_message(game.chat_id, done)
+            text = done
+        else:
+            text = T.CLOSE_DM_DONE.format(title=T.e(game.title))
     elif action == "cancelgame":
         await repo.set_status(game.id, STATUS_CANCELLED)
         text = T.CANCEL_DONE.format(title=T.e(game.title))

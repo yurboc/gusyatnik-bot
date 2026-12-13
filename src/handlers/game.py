@@ -381,6 +381,27 @@ async def thanks_handler(
         payload = T.THANKS_PUBLIC.format(text=T.e(body), name=T.e(giver.display_name))
     else:
         payload = T.THANKS_PUBLIC_ANON.format(text=T.e(body))
+    if not context.game.has_chat:
+        # Игра создана в личке: публикацию делает организатор.
+        try:
+            await message.bot.send_message(
+                context.game.created_by,
+                T.THANKS_TO_ADMIN.format(
+                    title=T.e(context.game.title),
+                    text=T.e(body),
+                    name=T.e(context.participant.display_name),
+                ),
+            )
+        except Exception:  # noqa: BLE001
+            logger.warning(
+                "Не смог переслать благодарность организатору %s",
+                context.game.created_by,
+            )
+            await message.answer(T.THANKS_FAILED)
+            return
+        await message.answer(T.THANKS_FORWARDED)
+        return
+
     try:
         await message.bot.send_message(context.game.chat_id, payload)
     except Exception:  # noqa: BLE001

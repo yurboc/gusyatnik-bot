@@ -11,7 +11,7 @@ from aiogram.client.default import DefaultBotProperties
 from aiogram.client.session.base import BaseSession
 from aiogram.enums import ParseMode
 from aiogram.methods import DeleteWebhook, GetMe, GetUpdates, SendDocument, SendMessage
-from aiogram.types import Chat, Message, Update, User
+from aiogram.types import CallbackQuery, Chat, Message, Update, User
 
 from config import Settings
 from db.database import Database
@@ -83,6 +83,24 @@ def make_message(update_id, user_id, chat_id, text, chat_type="private", name="�
             chat=Chat(id=chat_id, type=chat_type, title=None),
             from_user=User(id=user_id, is_bot=False, first_name=name),
             text=text,
+        ),
+    )
+
+
+def make_callback(update_id, user_id, chat_id, data, text="кнопка"):
+    return Update(
+        update_id=update_id,
+        callback_query=CallbackQuery(
+            id=str(update_id),
+            from_user=User(id=user_id, is_bot=False, first_name="Тест"),
+            chat_instance="test",
+            data=data,
+            message=Message(
+                message_id=update_id,
+                date=datetime.now(timezone.utc),
+                chat=Chat(id=chat_id, type="private"),
+                text=text,
+            ),
         ),
     )
 
@@ -193,3 +211,46 @@ async def test_end_to_end(app):
     assert before == after
     assert "организатора" in bot.session.texts(-1002)[-1]
     assert second.id != game.id
+
+    # 9. Игра из лички: приглашение отдаётся организатору, в чат бот не пишет
+    await send(1, 1, "/newgame")
+    await send(1, 1, "Личный гусятник")
+    await send(1, 1, "-")
+    await send(1, 1, "-")
+    await send(1, 1, "-")
+
+    dm_game = await repo.last_game_of_admin(1)
+    assert dm_game is not None and dm_game.chat_id == 0
+    assert dm_game.has_chat is False
+    invite = bot.session.texts(1)[-1]
+    assert "Ссылка для участников" in invite
+    assert "join_" in invite
+
+    for offset, name in enumerate(["Даша", "Егор", "Женя"], start=200):
+        update_id += 1
+        await dispatcher.feed_update(
+            bot,
+            make_message(
+                update_id, offset, offset, f"/start join_{dm_game.invite_code}"
+            ),
+        )
+    assert await repo.count_participants(dm_game.id) == 3
+
+    await send(1, 1, "/draw")
+    assert (await repo.get_game(dm_game.id)).is_drawn
+
+    # 10. Публикация итогов уходит организатору, а не в чат с id 0
+    await send(1, 1, "/publish")
+    update_id += 1
+    await dispatcher.feed_update(
+        bot, make_callback(update_id, 1, 1, f"confirm:publish:{dm_game.id}")
+    )
+    admin_texts = bot.session.texts(1)
+    assert any("Итоги гусятника" in text for text in admin_texts)
+    assert any("Перешли это сообщение" in text for text in admin_texts)
+
+    # 11. Благодарность в игре без чата пересылается организатору
+    dm_pairs = await repo.list_pairs(dm_game.id)
+    receiver = await repo.get_participant_by_id(dm_pairs[0].receiver_id)
+    await send(receiver.user_id, receiver.user_id, "/thanks Спасибо за термос")
+    assert any("Благодарность из игры" in text for text in bot.session.texts(1))
