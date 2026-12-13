@@ -1,0 +1,105 @@
+"""Рассылка заданий в личку и уведомления участникам."""
+
+from __future__ import annotations
+
+import logging
+from dataclasses import dataclass, field
+from typing import List, Optional, Sequence, Tuple
+
+from aiogram import Bot
+from aiogram.exceptions import TelegramAPIError
+
+from const import text as T
+from const.limits import MAX_TITLE
+from domain.models import Game, Participant, format_datetime
+
+logger = logging.getLogger(__name__)
+
+
+@dataclass
+class DeliveryReport:
+    delivered: int = 0
+    failed: List[Participant] = field(default_factory=list)
+
+    @property
+    def failed_names(self) -> str:
+        return ", ".join(p.display_name for p in self.failed)
+
+
+def task_text(game: Game, receiver: Participant, tz) -> str:
+    username = f" {receiver.mention}" if receiver.username else ""
+    about = T.e(receiver.about) if receiver.about else f"<i>{T.TASK_NO_ABOUT}</i>"
+    wishes = T.e(receiver.wishes) if receiver.wishes else f"<i>{T.TASK_NO_WISHES}</i>"
+    budget = T.TASK_BUDGET.format(budget=T.e(game.budget)) if game.budget else ""
+    event = (
+        T.TASK_EVENT.format(event_at=format_datetime(game.event_at, tz))
+        if game.event_at
+        else ""
+    )
+    return T.TASK_MESSAGE.format(
+        name=T.e(receiver.display_name),
+        username=username,
+        about=about,
+        wishes=wishes,
+        budget=budget,
+        event=event,
+    )
+
+
+class DeliveryService:
+    def __init__(self, bot: Bot, tz):
+        self.bot = bot
+        self.tz = tz
+
+    async def send_task(
+        self, game: Game, giver: Participant, receiver: Participant
+    ) -> bool:
+        try:
+            await self.bot.send_message(
+                giver.user_id, task_text(game, receiver, self.tz), parse_mode="HTML"
+            )
+        except TelegramAPIError as exc:
+            logger.warning(
+                "Не доставил задание участнику %s (%s): %s",
+                giver.display_name,
+                giver.user_id,
+                exc,
+            )
+            return False
+        return True
+
+    async def send_tasks(
+        self, game: Game, pairs: Sequence[Tuple[Participant, Participant]]
+    ) -> DeliveryReport:
+        report = DeliveryReport()
+        for giver, receiver in pairs:
+            if await self.send_task(game, giver, receiver):
+                report.delivered += 1
+            else:
+                report.failed.append(giver)
+        logger.info(
+            "Задания игры %s: доставлено %s, не доставлено %s",
+            game.id,
+            report.delivered,
+            len(report.failed),
+        )
+        return report
+
+    async def notify(self, user_id: int, message: str, reply_markup=None) -> bool:
+        try:
+            await self.bot.send_message(user_id, message, reply_markup=reply_markup)
+        except TelegramAPIError as exc:
+            logger.warning("Не смог написать %s: %s", user_id, exc)
+            return False
+        return True
+
+    async def notify_many(self, user_ids: Sequence[int], message: str) -> int:
+        sent = 0
+        for user_id in user_ids:
+            if await self.notify(user_id, message):
+                sent += 1
+        return sent
+
+
+def title_safe(title: Optional[str]) -> str:
+    return (title or "")[:MAX_TITLE]
