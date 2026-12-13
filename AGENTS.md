@@ -52,7 +52,13 @@ pytest                  # 32 теста, сеть не нужна
   при 200 участниках иначе ловим 429 и теряем часть заданий.
 - Пользовательские тексты бота в мессенджере (имя, описания) меняются
   `deploy/setup_bot.py`, аватарка — только через @BotFather: Bot API её не умеет.
-- Бэкап БД — `deploy/backup.sh` (онлайн `.backup` при наличии sqlite3).
+- Бэкап БД — `deploy/backup.py` (sqlite3.backup + integrity_check, без CLI);
+  cron ставится пользовательский, не системный.
+- `requirements.txt` — только рантайм; pytest/black/flake8 живут в
+  `requirements-dev.txt`. В Docker ставится первый файл.
+- Docker: `Dockerfile` (python:3.12-slim, non-root UID 10001) и compose с
+  bind-mount `./data`. После правок схемы или env проверяй
+  `docker compose run --rm bot python bot_main.py --check`.
 
 ## Ловушки
 

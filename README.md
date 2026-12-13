@@ -66,7 +66,7 @@
 ```bash
 git clone <repo> gusyatnik-bot && cd gusyatnik-bot
 python3 -m venv venv && source venv/bin/activate
-pip install -r requirements.txt
+pip install -r requirements.txt -r requirements-dev.txt   # dev: тесты и линтеры
 cp .env.example .env      # вписать BOT_TOKEN и ADMIN_IDS
 cd src && python -u bot_main.py
 ```
@@ -91,6 +91,19 @@ journalctl -u gusyatnik-bot -f  # или journalctl --user -u gusyatnik-bot -f
 Пользовательский режим требует `sudo loginctl enable-linger $USER`, иначе сервис
 остановится при выходе из сессии. Боевой экземпляр клуба крутится именно так.
 
+### Docker
+
+```bash
+cp .env.example .env
+docker compose up -d --build
+docker compose logs -f
+```
+
+База живёт в `./data` (bind-mount), порты не публикуются, контейнер работает
+не от root. Одиночный контейнер, проверка `--check`, права на каталог данных,
+перенос между systemd и Docker и таблица принятых решений — в
+[`docs/deployment.md`](docs/deployment.md).
+
 Скрипт подставляет текущий путь и пользователя в `deploy/gusyatnik-bot.service.template`.
 Если `.env` ещё нет — создаст из `.env.example`, дальше его нужно заполнить
 и перезапустить сервис.
@@ -111,14 +124,18 @@ cd src && python ../deploy/setup_bot.py
 ## Бэкапы
 
 ```bash
-deploy/backup.sh                    # снимок в backups/, хранит 14 последних
-crontab -e                          # 0 4 * * * /path/to/deploy/backup.sh
+deploy/backup.sh      # снимок в backups/, хранит 14 последних
 ```
 
-Если в системе есть `sqlite3`, снимок делается онлайн (`.backup`, безопасно
-при работающем боте); иначе скрипт копирует файл и предупреждает — на этом
-хосте `sqlite3` не установлен, так что для честного бэкапа лучше
-`apt install sqlite3`.
+`deploy/backup.py` делает онлайн-копию через `sqlite3.Connection.backup`
+и проверяет `PRAGMA integrity_check` — CLI `sqlite3` не нужен, копия
+согласована даже при работающем боте. На сервере уже стоит cron:
+
+```
+0 4 * * * cd /home/yurboc/projects/gusyatnik-bot && ./deploy/backup.sh >> logs/backup.log 2>&1
+```
+
+Восстановление и перенос данных — в `docs/deployment.md`.
 
 ## Разработка
 
@@ -143,6 +160,7 @@ flake8 src tests
 | `docs/decisions.md` | ADR-lite по ключевым решениям |
 | `docs/architecture.html` | интерактивная схема (archify) |
 | `docs/backlog.md` | что сознательно не сделано и сколько стоит |
+| `docs/deployment.md` | systemd, Docker/Compose, бэкапы, восстановление |
 
 ## Принятые допущения v1.0
 

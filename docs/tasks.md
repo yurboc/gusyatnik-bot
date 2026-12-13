@@ -54,6 +54,11 @@
 - [x] T-37 аватарка, тексты профиля, бэкап БД, антифлуд на кнопки
 - [x] T-38 диаграмма архитектуры (archify)
 
+## v1.2 (сделано)
+- [x] T-39 Docker: Dockerfile, docker-compose.yml, .dockerignore, docs/deployment.md
+- [x] T-40 бэкап без CLI sqlite3 (deploy/backup.py) + ежедневный cron в 04:00
+- [x] T-41 требования разделены на runtime и dev
+
 ## Бэклог (не входит в v1.1)
 См. `docs/backlog.md`: B-01…B-15 — от минимума участников до мониторинга падений.
 
