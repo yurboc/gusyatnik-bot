@@ -1,4 +1,4 @@
-"""Аватарка «Гусятник»: закат, горы, река, костёр, гусь с рюкзаком.
+"""Аватарка «Гусятник»: закат, горы, река, костёр и гусь на берегу.
 
 Pillow рисует в 3x и уменьшает — края гладкие без cairo.
 Запуск из корня репозитория: python tools/make_avatar.py
@@ -34,8 +34,6 @@ BEAK = (240, 140, 58)
 BEAK_DARK = (198, 100, 36)
 SCARF = (211, 74, 52)
 SCARF_DARK = (168, 52, 36)
-PACK = (200, 78, 52)
-PACK_DARK = (158, 56, 38)
 STRAP = (240, 226, 196)
 INK = (22, 32, 30)
 WOOD = (92, 62, 40)
@@ -130,7 +128,7 @@ def draw_goose(layer):
     d.ellipse(box(420, 890, 780, 966), fill=(6, 26, 22, 120))
 
     # лапы
-    for hip_x, hip_y, foot_x, foot_y in ((548, 856, 530, 936), (616, 860, 638, 942)):
+    for hip_x, hip_y, foot_x, foot_y in ((566, 862, 548, 944), (636, 868, 658, 950)):
         d.line(
             [pt(hip_x, hip_y), pt(foot_x, foot_y)],
             fill=BEAK_DARK,
@@ -153,50 +151,39 @@ def draw_goose(layer):
                 width=int(sc(4)),
             )
 
-    # рюкзак (позади тела, верх виден над спиной)
-    rot_ellipse(d, (432, 700), 62, 84, -14, PACK)
-    d.rounded_rectangle(box(382, 616, 492, 664), radius=int(sc(14)), fill=PACK_DARK)
-    d.line([pt(396, 648), pt(478, 650)], fill=STRAP, width=int(sc(7)))
-    d.rounded_rectangle(box(410, 742, 448, 780), radius=int(sc(8)), fill=PACK_DARK)
-
     # тело: длинное и низкое, как у гуся
-    rot_ellipse(d, (588, 772), 168, 102, -6, CREAM)
-    rot_ellipse(d, (588, 806), 156, 70, -6, CREAM_SHADE)
-    rot_ellipse(d, (588, 776), 158, 90, -6, CREAM)
+    rot_ellipse(d, (602, 786), 178, 116, -6, CREAM)
+    rot_ellipse(d, (602, 790), 168, 102, -6, CREAM)
 
     # хвост
-    poly(d, [(446, 742), (380, 714), (392, 762), (452, 788)], CREAM)
+    poly(d, [(452, 754), (382, 726), (394, 776), (458, 800)], CREAM)
 
     # крыло
-    rot_ellipse(d, (592, 784), 98, 68, -8, CREAM_SHADE)
+    rot_ellipse(d, (604, 800), 104, 72, -8, CREAM_SHADE)
     for i in range(2):
         d.arc(
-            box(530 + i * 22, 748 + i * 18, 668 - i * 10, 826 - i * 10),
+            box(542 + i * 22, 764 + i * 18, 680 - i * 10, 842 - i * 10),
             start=206,
             end=318,
             fill=(200, 184, 158),
             width=int(sc(5)),
         )
 
-    # лямки рюкзака поверх тела
-    d.line([pt(462, 700), pt(548, 710)], fill=STRAP, width=int(sc(9)))
-    d.line([pt(458, 714), pt(544, 726)], fill=STRAP, width=int(sc(9)))
-
     # шея: длинная, тонкая, с изгибом
-    capsule(d, (630, 700), (700, 444), sc(34), sc(24), CREAM, bend=-8)
+    capsule(d, (640, 716), (702, 424), sc(30), sc(20), CREAM, bend=-7)
     # голова
-    ellipse(d, 707, 410, 40, 38, CREAM)
-    ellipse(d, 727, 421, 22, 18, CREAM_SHADE)
-    ellipse(d, 707, 410, 36, 34, CREAM)
+    ellipse(d, 710, 392, 35, 33, CREAM)
+    ellipse(d, 727, 402, 19, 15, CREAM_SHADE)
+    ellipse(d, 710, 392, 31, 29, CREAM)
 
     # клюв
-    poly(d, [(741, 393), (812, 410), (741, 429)], BEAK)
-    poly(d, [(741, 410), (796, 413), (741, 429)], BEAK_DARK)
-    ellipse(d, 766, 404, 3.2, 2.8, BEAK_DARK)
+    poly(d, [(742, 378), (818, 393), (742, 409)], BEAK)
+    poly(d, [(742, 393), (800, 396), (742, 409)], BEAK_DARK)
+    ellipse(d, 770, 388, 3, 2.6, BEAK_DARK)
 
     # глаз
-    ellipse(d, 724, 397, 7.5, 7.5, INK)
-    ellipse(d, 727, 394, 2.6, 2.6, (255, 255, 255))
+    ellipse(d, 726, 381, 6.5, 6.5, INK)
+    ellipse(d, 728, 378, 2.2, 2.2, (255, 255, 255))
 
 
 def build():
@@ -257,19 +244,22 @@ def build():
 
     # река
     d.rectangle(box(0, 636, S, S), fill=RIVER)
-    for i in range(14):
-        y = 660 + i * 26
-        offset = (i % 3) * 40
+    for i in range(11):
+        y = 664 + i * 30
+        offset = (i % 4) * 34
+        start_x = 48 + offset
+        end_x = start_x + 96 + (i % 3) * 38
         d.line(
-            [pt(60 + offset, y), pt(300 + offset * 1.6, y + 4)],
+            [pt(start_x, y), pt(end_x, y + 3)],
             fill=RIVER_LIGHT,
-            width=int(sc(6 - i * 0.2)),
+            width=int(sc(5 - i * 0.15)),
         )
     # отражение солнца
     refl = Image.new("RGBA", (W, W), (0, 0, 0, 0))
     rd = ImageDraw.Draw(refl)
-    for i in range(4):
-        rd.ellipse(box(806, 652 + i * 36, 940, 668 + i * 36), fill=(255, 190, 130, 70))
+    for i in range(3):
+        w = 120 - i * 26
+        rd.ellipse(box(872 - w / 2, 650 + i * 40, 872 + w / 2, 664 + i * 40), fill=(255, 196, 140, 60))
     layer.alpha_composite(refl.filter(ImageFilter.GaussianBlur(sc(9))))
     d = ImageDraw.Draw(layer)
 
