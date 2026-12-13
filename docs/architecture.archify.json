@@ -1,0 +1,188 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Гусятник — архитектура бота",
+    "subtitle": "aiogram 3, SQLite и один systemd-процесс на VPS 1 CPU / 1.8 ГБ",
+    "output": "docs/architecture.html",
+    "quality_profile": "showcase",
+    "viewBox": [1180, 720]
+  },
+  "layout": {
+    "mode": "auto"
+  },
+  "components": [
+    {
+      "id": "telegram",
+      "type": "external",
+      "label": "Telegram",
+      "sublabel": "чат клуба · личка",
+      "icon": "external"
+    },
+    {
+      "id": "systemd",
+      "type": "cloud",
+      "label": "systemd (user)",
+      "sublabel": "автозапуск и рестарт",
+      "icon": "cloud"
+    },
+    {
+      "id": "dispatcher",
+      "type": "backend",
+      "label": "Dispatcher",
+      "sublabel": "long polling · aiogram 3.22",
+      "tag": "без webhook"
+    },
+    {
+      "id": "middleware",
+      "type": "backend",
+      "label": "Middleware",
+      "sublabel": "db · repo · delivery · roster",
+      "tag": "throttle на кнопки"
+    },
+    {
+      "id": "routers",
+      "type": "backend",
+      "label": "Роутеры",
+      "sublabel": "common · registration · admin · game"
+    },
+    {
+      "id": "services",
+      "type": "backend",
+      "label": "Сервисы",
+      "sublabel": "Game · Delivery · Roster · Reminder · Export"
+    },
+    {
+      "id": "draw",
+      "type": "security",
+      "label": "draw.py",
+      "sublabel": "перестановка + цикл Гамильтона",
+      "tag": "чистая логика, без Telegram"
+    },
+    {
+      "id": "repos",
+      "type": "backend",
+      "label": "Репозитории",
+      "sublabel": "весь SQL — только здесь"
+    },
+    {
+      "id": "sqlite",
+      "type": "database",
+      "label": "SQLite (WAL)",
+      "sublabel": "games · participants · pairs · messages",
+      "tag": "файл data/gusyatnik.db"
+    },
+    {
+      "id": "fsm",
+      "type": "database",
+      "label": "FSM-состояния",
+      "sublabel": "таблица fsm_states",
+      "tag": "диалоги переживают рестарт"
+    }
+  ],
+  "boundaries": [
+    {
+      "kind": "region",
+      "label": "VPS: один процесс, без Postgres и Redis",
+      "wraps": ["dispatcher", "middleware", "routers", "services", "draw", "repos", "sqlite", "fsm"]
+    }
+  ],
+  "connections": [
+    {
+      "id": "updates",
+      "from": "telegram",
+      "to": "dispatcher",
+      "label": "getUpdates",
+      "variant": "emphasis"
+    },
+    {
+      "id": "boot",
+      "from": "systemd",
+      "to": "dispatcher",
+      "label": "ExecStart",
+      "variant": "dashed"
+    },
+    {
+      "id": "inject",
+      "from": "dispatcher",
+      "to": "middleware",
+      "label": "update + deps"
+    },
+    {
+      "id": "dispatch",
+      "from": "middleware",
+      "to": "routers",
+      "label": "handler"
+    },
+    {
+      "id": "commands",
+      "from": "routers",
+      "to": "services",
+      "label": "вызов сервиса"
+    },
+    {
+      "id": "assign",
+      "from": "services",
+      "to": "draw",
+      "label": "жеребьёвка",
+      "variant": "security"
+    },
+    {
+      "id": "persist",
+      "from": "services",
+      "to": "repos",
+      "label": "чтение / запись"
+    },
+    {
+      "id": "sql",
+      "from": "repos",
+      "to": "sqlite",
+      "label": "SQL",
+      "variant": "emphasis"
+    },
+    {
+      "id": "dialogs",
+      "from": "fsm",
+      "to": "sqlite",
+      "label": "state · data",
+      "variant": "dashed"
+    },
+    {
+      "id": "deliver",
+      "from": "services",
+      "to": "telegram",
+      "label": "задания и отчёты в личку",
+      "variant": "emphasis",
+      "route": "orthogonal-v"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "emerald",
+      "title": "Поток одного действия",
+      "items": [
+        "long polling забирает update, middleware подкладывает db, repo и сервисы",
+        "роутер разбирает команду и зовёт сервис, а не пишет SQL",
+        "состояние диалога живёт в SQLite, поэтому рестарт не рвёт анкету"
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "Жеребьёвка",
+      "items": [
+        "300 случайных перестановок с проверкой запретов и самоподарков",
+        "если не вышло — поиск гамильтонова цикла в графе допустимых рёбер",
+        "пары пишутся одной транзакцией BEGIN IMMEDIATE и больше не меняются"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "Границы доверия",
+      "items": [
+        "организатор и глобальные админы проверяются из БД на каждом callback",
+        "пожелания уходят только дарителю, пары и CSV — только в личку админу",
+        "токен в .env, база и бэкапы вне git"
+      ]
+    }
+  ]
+}
