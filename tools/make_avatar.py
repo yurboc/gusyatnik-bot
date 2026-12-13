@@ -22,7 +22,6 @@ SKY_LOW = (240, 168, 104)
 SUN = (255, 214, 160)
 MTN_FAR = (38, 86, 82)
 MTN_NEAR = (20, 58, 55)
-SNOW = (246, 240, 226)
 RIVER = (44, 105, 100)
 RIVER_LIGHT = (86, 152, 142)
 RIVER_DARK = (26, 72, 69)
@@ -121,69 +120,142 @@ def mountain_range(width, base_y, peaks, color):
     return points
 
 
+def catmull(points, samples=16, closed=True):
+    """Сглаживание замкнутого контура: Catmull-Rom → плотный полигон."""
+    pts = [(float(x), float(y)) for x, y in points]
+    n = len(pts)
+    out = []
+    count = n if closed else n - 1
+    for i in range(count):
+        p0, p1, p2, p3 = pts[(i - 1) % n], pts[i], pts[(i + 1) % n], pts[(i + 2) % n]
+        for s in range(samples):
+            t = s / samples
+            t2, t3 = t * t, t * t * t
+            x = 0.5 * (
+                2 * p1[0]
+                + (-p0[0] + p2[0]) * t
+                + (2 * p0[0] - 5 * p1[0] + 4 * p2[0] - p3[0]) * t2
+                + (-p0[0] + 3 * p1[0] - 3 * p2[0] + p3[0]) * t3
+            )
+            y = 0.5 * (
+                2 * p1[1]
+                + (-p0[1] + p2[1]) * t
+                + (2 * p0[1] - 5 * p1[1] + 4 * p2[1] - p3[1]) * t2
+                + (-p0[1] + 3 * p1[1] - 3 * p2[1] + p3[1]) * t3
+            )
+            out.append((x, y))
+    return out
+
+
+def bezier(p0, c1, c2, p1, steps=48):
+    out = []
+    for i in range(steps + 1):
+        t = i / steps
+        u = 1 - t
+        x = u**3 * p0[0] + 3 * u * u * t * c1[0] + 3 * u * t * t * c2[0] + t**3 * p1[0]
+        y = u**3 * p0[1] + 3 * u * u * t * c1[1] + 3 * u * t * t * c2[1] + t**3 * p1[1]
+        out.append((x, y))
+    return out
+
+
+def tapered(draw, centers, r0, r1, fill):
+    """Полоса переменной ширины вдоль центральной линии."""
+    n = len(centers)
+    left, right = [], []
+    for i, (x, y) in enumerate(centers):
+        t = i / (n - 1)
+        x_prev, y_prev = centers[max(i - 1, 0)]
+        x_next, y_next = centers[min(i + 1, n - 1)]
+        dx, dy = x_next - x_prev, y_next - y_prev
+        length = math.hypot(dx, dy) or 1.0
+        nx, ny = -dy / length, dx / length
+        radius = r0 + (r1 - r0) * t
+        left.append((x + nx * radius, y + ny * radius))
+        right.append((x - nx * radius, y - ny * radius))
+    draw.polygon([pt(x, y) for x, y in left + right[::-1]], fill=fill)
+    for (cx, cy), r in ((centers[0], r0), (centers[-1], r1)):
+        ellipse(draw, cx, cy, r, r, fill)
+
+
 def draw_goose(layer):
     d = ImageDraw.Draw(layer)
 
-    # тень
-    d.ellipse(box(420, 890, 780, 966), fill=(6, 26, 22, 120))
+    # тень на земле
+    d.ellipse(box(430, 884, 790, 956), fill=(6, 26, 22, 110))
 
-    # лапы
-    for hip_x, hip_y, foot_x, foot_y in ((566, 862, 548, 944), (636, 868, 658, 950)):
-        d.line(
-            [pt(hip_x, hip_y), pt(foot_x, foot_y)],
-            fill=BEAK_DARK,
-            width=int(sc(17)),
-        )
-        d.polygon(
+    # лапы: короткие, чуть позади центра тяжести
+    for hip_x, hip_y, foot_x, foot_y in ((598, 834, 586, 906), (650, 838, 664, 912)):
+        d.line([pt(hip_x, hip_y), pt(foot_x, foot_y)], fill=BEAK_DARK, width=int(sc(15)))
+        poly(
+            d,
             [
-                pt(foot_x - 38, foot_y + 8),
-                pt(foot_x, foot_y - 10),
-                pt(foot_x + 42, foot_y + 6),
-                pt(foot_x + 26, foot_y + 24),
-                pt(foot_x - 26, foot_y + 24),
+                (foot_x - 34, foot_y + 4),
+                (foot_x - 4, foot_y - 6),
+                (foot_x + 26, foot_y),
+                (foot_x + 34, foot_y + 14),
+                (foot_x + 6, foot_y + 20),
+                (foot_x - 26, foot_y + 18),
             ],
-            fill=BEAK,
+            BEAK,
         )
-        for dx in (-15, 4, 23):
+        for dx in (-14, 2, 18):
             d.line(
-                [pt(foot_x + dx * 0.35, foot_y + 2), pt(foot_x + dx, foot_y + 22)],
+                [pt(foot_x + dx * 0.5, foot_y + 6), pt(foot_x + dx, foot_y + 18)],
                 fill=BEAK_DARK,
-                width=int(sc(4)),
+                width=int(sc(3)),
             )
 
-    # тело: длинное и низкое, как у гуся
-    rot_ellipse(d, (602, 786), 178, 116, -6, CREAM)
-    rot_ellipse(d, (602, 790), 168, 102, -6, CREAM)
+    # тело: длинное, низкое, с плавным контуром
+    body = catmull(
+        [
+            (402, 716),
+            (466, 692),
+            (556, 684),
+            (640, 696),
+            (704, 726),
+            (730, 766),
+            (710, 808),
+            (648, 838),
+            (556, 848),
+            (472, 830),
+            (416, 792),
+            (390, 754),
+        ],
+        samples=14,
+    )
+    d.polygon([pt(x, y) for x, y in body], fill=CREAM)
 
     # хвост
-    poly(d, [(452, 754), (382, 726), (394, 776), (458, 800)], CREAM)
+    poly(d, [(442, 700), (372, 668), (382, 724), (446, 742)], CREAM)
 
     # крыло
-    rot_ellipse(d, (604, 800), 104, 72, -8, CREAM_SHADE)
-    for i in range(2):
-        d.arc(
-            box(542 + i * 22, 764 + i * 18, 680 - i * 10, 842 - i * 10),
-            start=206,
-            end=318,
-            fill=(200, 184, 158),
-            width=int(sc(5)),
-        )
+    rot_ellipse(d, (592, 776), 108, 56, -7, (233, 221, 199))
+    d.arc(
+        box(528, 752, 656, 806),
+        start=210,
+        end=330,
+        fill=(206, 190, 166),
+        width=int(sc(4)),
+    )
 
-    # шея: длинная, тонкая, с изгибом
-    capsule(d, (640, 716), (702, 424), sc(30), sc(20), CREAM, bend=-7)
+    # шея: S-образная, тонкая
+    neck_centers = bezier((676, 726), (738, 646), (692, 520), (758, 462))
+    tapered(d, neck_centers, sc(32), sc(17), CREAM)
+
     # голова
-    ellipse(d, 710, 392, 35, 33, CREAM)
-    ellipse(d, 727, 402, 19, 15, CREAM_SHADE)
-    ellipse(d, 710, 392, 31, 29, CREAM)
+    rot_ellipse(d, (770, 442), 37, 31, -10, CREAM)
+    ellipse(d, 792, 452, 16, 12, CREAM_SHADE)
+    rot_ellipse(d, (770, 442), 34, 28, -10, CREAM)
 
-    # клюв
-    poly(d, [(742, 378), (818, 393), (742, 409)], BEAK)
-    poly(d, [(742, 393), (800, 396), (742, 409)], BEAK_DARK)
-    ellipse(d, 770, 388, 3, 2.6, BEAK_DARK)
+    # клюв: длинный, но не хищный
+    poly(d, [(800, 432), (872, 450), (800, 460)], BEAK)
+    poly(d, [(800, 450), (858, 453), (800, 460)], BEAK_DARK)
+    ellipse(d, 826, 442, 2.6, 2.2, BEAK_DARK)
 
     # глаз
-    ellipse(d, 726, 381, 6.5, 6.5, INK)
-    ellipse(d, 728, 378, 2.2, 2.2, (255, 255, 255))
+    ellipse(d, 782, 428, 6.5, 6.5, INK)
+    ellipse(d, 784, 425, 2.2, 2.2, (255, 255, 255))
+    d.arc(box(770, 414, 796, 432), start=200, end=330, fill=CREAM_SHADE, width=int(sc(3)))
 
 
 def build():
@@ -219,19 +291,6 @@ def build():
         MTN_FAR,
     )
     d.polygon([pt(x, y) for x, y in far], fill=MTN_FAR)
-    for peak_x, peak_y, half in ((258, 438, 54), (452, 470, 42), (860, 508, 40)):
-        poly(
-            d,
-            [
-                (peak_x - half, peak_y + half * 1.1),
-                (peak_x - half * 0.45, peak_y + half * 0.2),
-                (peak_x, peak_y),
-                (peak_x + half * 0.4, peak_y + half * 0.25),
-                (peak_x + half, peak_y + half * 1.15),
-            ],
-            SNOW,
-        )
-
     # ближние горы
     near = mountain_range(
         S,
@@ -244,15 +303,15 @@ def build():
 
     # река
     d.rectangle(box(0, 636, S, S), fill=RIVER)
-    for i in range(11):
-        y = 664 + i * 30
-        offset = (i % 4) * 34
-        start_x = 48 + offset
-        end_x = start_x + 96 + (i % 3) * 38
+    ripple = (92, 158, 148)
+    for i in range(12):
+        y = 662 + i * 28 + (i % 3) * 5
+        start_x = 40 + ((i * 37) % 210)
+        length = 44 + (i * 29) % 96
         d.line(
-            [pt(start_x, y), pt(end_x, y + 3)],
-            fill=RIVER_LIGHT,
-            width=int(sc(5 - i * 0.15)),
+            [pt(start_x, y), pt(start_x + length, y + 2)],
+            fill=ripple,
+            width=int(sc(3.5)),
         )
     # отражение солнца
     refl = Image.new("RGBA", (W, W), (0, 0, 0, 0))
@@ -311,15 +370,8 @@ def build():
     dark = Image.new("RGB", (W, W), (6, 22, 19))
     result = Image.composite(result.convert("RGB"), dark, vig)
 
-    # круглый кроп: содержимое внутрь
-    shrink = 0.9
-    content = result.convert("RGBA")
-    scaled = content.resize((int(W * shrink), int(W * shrink)), Image.LANCZOS)
-    canvas = Image.new("RGB", (W, W), (10, 34, 30))
-    canvas.paste(scaled, ((W - scaled.width) // 2, (W - scaled.height) // 2))
-
     OUT.mkdir(parents=True, exist_ok=True)
-    final = canvas.resize((S, S), Image.LANCZOS)
+    final = result.resize((S, S), Image.LANCZOS)
     final.save(OUT / "bot-avatar-1024.png")
     final.resize((512, 512), Image.LANCZOS).save(OUT / "bot-avatar-512.png")
 
