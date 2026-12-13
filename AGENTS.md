@@ -1,0 +1,60 @@
+# AGENTS.md — gusyatnik-bot
+
+Инструкции для агентов и людей, которые будут менять этот репозиторий.
+
+## Что это
+
+Telegram-бот «гусятник» (тайный Санта для турклуба): aiogram 3 + SQLite,
+один процесс, long polling. Источник истины по поведению — `docs/spec.md`;
+архитектурные решения — `docs/architecture.md` и `docs/decisions.md`.
+
+## Запуск
+
+Все пути конфигурации и БД считаются от корня репозитория (`BASE_DIR` в
+`src/config.py`), но запускать нужно из `src/`:
+
+```bash
+cd src && python -u bot_main.py
+cd src && python bot_main.py --check   # проверка конфига и схемы без polling
+```
+
+## Проверки перед коммитом
+
+```bash
+source venv/bin/activate
+black --check src tests
+flake8 src tests        # .flake8: 88, E203/E701
+pytest                  # 32 теста, сеть не нужна
+```
+
+## Конвенции
+
+- Слои: `handlers` → `services` → `db/repositories` → SQLite. SQL только в
+  `db/repositories.py`; в хендлерах — только вызовы сервисов/репозиториев.
+- Все пользовательские тексты — в `src/const/text.py`; в хендлерах строк нет.
+  Пользовательский ввод экранируется `T.e()` перед HTML-разметкой.
+- Ограничения (длины, минимум участников) — в `src/const/limits.py`.
+- FSM-состояния — классы в `src/const/states.py`; хранилище —
+  `src/fsm/sqlite_storage.py` (данные в таблице `fsm_states`).
+- Хендлеры с диалогами фильтруются `dialog_input`, чтобы команды вроде `/draw`
+  не съедались как текст ответа.
+- Права: `created_by` игры или `ADMIN_IDS` из `.env`; проверка в
+  `handlers/helpers.is_admin`, а не в каждом хендлере.
+- Даты: храним ISO UTC, показываем в `TIMEZONE`; разбор ввода —
+  `domain.models.parse_user_datetime`.
+- Жеребьёвка: только `domain.draw.draw_pairs` (перестановка с отбраковкой +
+  поиск гамильтонова цикла), затем `validate_pairs`.
+- Коммиты: `feat:`, `fix:`, `docs:`, `test:`, `chore:`; тело — по-русски,
+  трейлер `Co-authored-by: Hermes Agent <hermes@localhost>`.
+
+## Ловушки
+
+- `.env` содержит токен — не коммитить; `.gitignore` уже исключает `.env`,
+  `data/`, `*.db`, `venv/`.
+- `bot_main.py --check` создаёт `data/gusyatnik.db` — это нормально, файл
+  игнорируется git.
+- Глобальные `Router`-объекты подключаются к диспетчеру один раз: в тестах
+  нельзя строить два диспетчера в одном процессе (поэтому сквозной тест один).
+- SQLite: один процесс, WAL; не открывать второе соединение на запись.
+- `black`/`flake8` запускать только с путём (`src tests`), иначе они полезут
+  в `venv/`.
