@@ -28,6 +28,7 @@ from keyboards.inline import confirm_keyboard, invite_keyboard
 from services.delivery_service import DeliveryService
 from services.export_service import build_csv_bytes, pairs_lines
 from services.game_service import GameService
+from services.roster_service import RosterService
 
 logger = logging.getLogger(__name__)
 router = Router(name=__name__)
@@ -425,6 +426,7 @@ async def add_handler(
     message: Message,
     command: CommandObject,
     repo: GameRepository,
+    roster: RosterService,
     settings: Settings,
 ) -> None:
     game = await _admin_game(message, repo, settings, command)
@@ -445,6 +447,9 @@ async def add_handler(
         return
     count = await repo.count_participants(game.id)
     await message.answer(T.ADD_OK.format(name=T.e(name), count=count))
+    await roster.announce(
+        game.id, T.ROSTER_JOINED.format(name=name), skip_user_id=user_id
+    )
 
 
 @router.message(Command("kick"))
@@ -452,6 +457,7 @@ async def kick_handler(
     message: Message,
     command: CommandObject,
     repo: GameRepository,
+    roster: RosterService,
     settings: Settings,
 ) -> None:
     game = await _admin_game(message, repo, settings, command)
@@ -470,6 +476,30 @@ async def kick_handler(
         return
     await repo.remove_participant(participant.id)
     await message.answer(T.KICK_OK.format(name=T.e(participant.display_name)))
+    await roster.announce(
+        game.id,
+        T.ROSTER_LEFT.format(name=participant.display_name),
+        skip_user_id=participant.user_id,
+    )
+
+
+@router.message(Command("purge"))
+async def purge_handler(
+    message: Message,
+    command: CommandObject,
+    repo: GameRepository,
+    settings: Settings,
+) -> None:
+    game = await _admin_game(message, repo, settings, command)
+    if game is None:
+        return
+    if game.is_active:
+        await message.answer(T.PURGE_ACTIVE)
+        return
+    await message.answer(
+        T.PURGE_CONFIRM.format(title=T.e(game.title)),
+        reply_markup=confirm_keyboard("purge", game.id),
+    )
 
 
 # --- подтверждения ---
@@ -528,6 +558,12 @@ async def confirm_callback(
     elif action == "cancelgame":
         await repo.set_status(game.id, STATUS_CANCELLED)
         text = T.CANCEL_DONE.format(title=T.e(game.title))
+    elif action == "purge":
+        if game.is_active:
+            text = T.PURGE_ACTIVE
+        else:
+            await repo.delete_game(game.id)
+            text = T.PURGE_DONE.format(title=T.e(game.title))
     else:
         text = T.MSG_UNKNOWN
 

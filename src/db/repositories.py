@@ -115,6 +115,10 @@ class GameRepository:
             "UPDATE games SET status = ? WHERE id = ?", (status, game_id)
         )
 
+    async def delete_game(self, game_id: int) -> None:
+        """Удаляет игру; участники, пары, запреты и сообщения уходят каскадом."""
+        await self.db.execute("DELETE FROM games WHERE id = ?", (game_id,))
+
     async def set_invite_message(self, game_id: int, message_id: int) -> None:
         await self.db.execute(
             "UPDATE games SET invite_message_id = ? WHERE id = ?", (message_id, game_id)

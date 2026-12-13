@@ -4,17 +4,19 @@
 явно выбирают сторону пары:
     /ask  — написать тому, кому я дарю (мой получатель);
     /hint — намекнуть тому, кто дарит мне (мой даритель).
+Если игр несколько, номер уточняется: /ask #3 текст, /received 3.
 """
 
 from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from typing import Optional
+from typing import List, Optional, Sequence, Tuple
 
 from aiogram import Bot, Router
 from aiogram.filters import Command, CommandObject
-from aiogram.types import CallbackQuery, Message
+from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup
+from aiogram.types import Message
 
 from const import text as T
 from const.limits import MAX_ANON_PER_PAIR, MAX_ASK, MAX_THANKS
@@ -35,16 +37,21 @@ class PairContext:
     pair: Pair
 
 
-async def _collect(
-    repo: GameRepository,
-    user_id: int,
-    game_id: Optional[int],
-    as_giver: bool,
-) -> Optional[PairContext]:
-    games = await repo.list_games_for_user(user_id)
-    if game_id is not None:
-        games = [g for g in games if g.id == game_id]
-    for game in games:
+def split_payload(args: str) -> Tuple[Optional[int], str]:
+    """'#3 текст' → (3, 'текст'); '#3' → (3, ''); 'просто текст' → (None, ...)."""
+    text = (args or "").strip()
+    if text.startswith("#"):
+        head, _, rest = text[1:].partition(" ")
+        if head.isdigit():
+            return int(head), rest.strip()
+    return None, text
+
+
+async def all_contexts(
+    repo: GameRepository, user_id: int, as_giver: bool
+) -> List[PairContext]:
+    contexts: List[PairContext] = []
+    for game in await repo.list_games_for_user(user_id):
         if not game.is_drawn:
             continue
         participant = await repo.get_participant(game.id, user_id)
@@ -55,20 +62,41 @@ async def _collect(
         else:
             pair = await repo.pair_by_receiver(game.id, participant.id)
         if pair is not None:
-            return PairContext(game, participant, pair)
-    return None
+            contexts.append(PairContext(game, participant, pair))
+    return contexts
 
 
-async def pair_as_giver(
-    repo: GameRepository, user_id: int, game_id: Optional[int] = None
-) -> Optional[PairContext]:
-    return await _collect(repo, user_id, game_id, as_giver=True)
+def _select(
+    contexts: Sequence[PairContext], game_id: Optional[int]
+) -> Tuple[Optional[PairContext], Sequence[PairContext]]:
+    """Возвращает выбранный контекст либо список для уточнения."""
+    if game_id is not None:
+        for context in contexts:
+            if context.game.id == game_id:
+                return context, ()
+        return None, ()
+    if len(contexts) == 1:
+        return contexts[0], ()
+    return None, contexts
 
 
-async def pair_as_receiver(
-    repo: GameRepository, user_id: int, game_id: Optional[int] = None
-) -> Optional[PairContext]:
-    return await _collect(repo, user_id, game_id, as_giver=False)
+def choose_keyboard(
+    contexts: Sequence[PairContext], action: str
+) -> InlineKeyboardMarkup:
+    rows = [
+        [
+            InlineKeyboardButton(
+                text=f"{ctx.game.id} · {ctx.game.title}"[:60],
+                callback_data=f"pick{action}:{ctx.game.id}",
+            )
+        ]
+        for ctx in contexts
+    ]
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def games_list(contexts: Sequence[PairContext]) -> str:
+    return "\n".join(f"{ctx.game.id}. {T.e(ctx.game.title)}" for ctx in contexts)
 
 
 async def mark_received(
@@ -106,9 +134,13 @@ async def reveal_giver(repo: GameRepository, bot: Bot, ctx: PairContext) -> str:
     return T.REVEAL_OK
 
 
+# --- вручение ---
+
+
 @router.message(Command("received"))
 async def received_handler(
     message: Message,
+    command: CommandObject,
     service: GameService,
     repo: GameRepository,
     delivery: DeliveryService,
@@ -116,11 +148,24 @@ async def received_handler(
     user = message.from_user
     if user is None:
         return
-    ctx = await pair_as_receiver(repo, user.id)
-    if ctx is None:
+    raw = (command.args or "").strip()
+    game_id, _ = split_payload(raw)
+    if game_id is None and raw.isdigit():
+        game_id = int(raw)
+    contexts = await all_contexts(repo, user.id, as_giver=False)
+    if not contexts:
         await message.answer(T.RECEIVED_NO_PAIR)
         return
-    await message.answer(await mark_received(repo, delivery, ctx))
+    context, choices = _select(contexts, game_id)
+    if context is None and game_id is not None:
+        await message.answer(T.GAME_NOT_IN_LIST.format(game_id=game_id))
+        return
+    if context is None:
+        await message.answer(
+            T.GAMES_CHOOSE, reply_markup=choose_keyboard(choices, "received")
+        )
+        return
+    await message.answer(await mark_received(repo, delivery, context))
 
 
 @router.callback_query(lambda query: (query.data or "").startswith("received:"))
@@ -131,26 +176,63 @@ async def received_callback(
     delivery: DeliveryService,
 ) -> None:
     await query.answer()
+    await _received_by_game(query, repo, delivery)
+
+
+@router.callback_query(lambda query: (query.data or "").startswith("pickreceived:"))
+async def pick_received_callback(
+    query: CallbackQuery,
+    service: GameService,
+    repo: GameRepository,
+    delivery: DeliveryService,
+) -> None:
+    await query.answer()
+    await _received_by_game(query, repo, delivery)
+
+
+async def _received_by_game(
+    query: CallbackQuery, repo: GameRepository, delivery: DeliveryService
+) -> None:
     game_id = int((query.data or "").split(":")[1])
-    ctx = await pair_as_receiver(repo, query.from_user.id, game_id)
-    if ctx is None:
+    contexts = await all_contexts(repo, query.from_user.id, as_giver=False)
+    context, _ = _select(contexts, game_id)
+    if context is None:
         await query.message.answer(T.RECEIVED_NO_PAIR)
         return
-    await query.message.answer(await mark_received(repo, delivery, ctx))
+    await query.message.answer(await mark_received(repo, delivery, context))
+
+
+# --- раскрытие ---
 
 
 @router.message(Command("reveal"))
 async def reveal_handler(
-    message: Message, service: GameService, repo: GameRepository
+    message: Message,
+    command: CommandObject,
+    service: GameService,
+    repo: GameRepository,
 ) -> None:
     user = message.from_user
     if user is None:
         return
-    ctx = await pair_as_giver(repo, user.id)
-    if ctx is None:
+    raw = (command.args or "").strip()
+    game_id, _ = split_payload(raw)
+    if game_id is None and raw.isdigit():
+        game_id = int(raw)
+    contexts = await all_contexts(repo, user.id, as_giver=True)
+    if not contexts:
         await message.answer(T.REVEAL_NO_PAIR)
         return
-    await message.answer(await reveal_giver(repo, message.bot, ctx))
+    context, choices = _select(contexts, game_id)
+    if context is None and game_id is not None:
+        await message.answer(T.GAME_NOT_IN_LIST.format(game_id=game_id))
+        return
+    if context is None:
+        await message.answer(
+            T.GAMES_CHOOSE, reply_markup=choose_keyboard(choices, "reveal")
+        )
+        return
+    await message.answer(await reveal_giver(repo, message.bot, context))
 
 
 @router.callback_query(lambda query: (query.data or "").startswith("reveal:"))
@@ -158,12 +240,28 @@ async def reveal_callback(
     query: CallbackQuery, service: GameService, repo: GameRepository
 ) -> None:
     await query.answer()
+    await _reveal_by_game(query, repo)
+
+
+@router.callback_query(lambda query: (query.data or "").startswith("pickreveal:"))
+async def pick_reveal_callback(
+    query: CallbackQuery, service: GameService, repo: GameRepository
+) -> None:
+    await query.answer()
+    await _reveal_by_game(query, repo)
+
+
+async def _reveal_by_game(query: CallbackQuery, repo: GameRepository) -> None:
     game_id = int((query.data or "").split(":")[1])
-    ctx = await pair_as_giver(repo, query.from_user.id, game_id)
-    if ctx is None:
+    contexts = await all_contexts(repo, query.from_user.id, as_giver=True)
+    context, _ = _select(contexts, game_id)
+    if context is None:
         await query.message.answer(T.REVEAL_NO_PAIR)
         return
-    await query.message.answer(await reveal_giver(repo, query.bot, ctx))
+    await query.message.answer(await reveal_giver(repo, query.bot, context))
+
+
+# --- анонимные сообщения ---
 
 
 @router.message(Command("ask"))
@@ -192,7 +290,7 @@ async def _anon_command(
     user = message.from_user
     if user is None:
         return
-    text = (command.args or "").strip()
+    game_id, text = split_payload(command.args or "")
     if not text:
         await message.answer(T.ASK_USAGE)
         return
@@ -200,27 +298,36 @@ async def _anon_command(
         await message.answer(T.ASK_TOO_LONG.format(limit=MAX_ASK))
         return
 
-    ctx = (
-        await pair_as_giver(repo, user.id)
-        if as_giver
-        else await pair_as_receiver(repo, user.id)
-    )
-    if ctx is None:
-        await message.answer(T.ASK_NO_RECEIVER if as_giver else T.HINT_NO_GIVER)
+    contexts = await all_contexts(repo, user.id, as_giver=as_giver)
+    empty_key = T.ASK_NO_RECEIVER if as_giver else T.HINT_NO_GIVER
+    if not contexts:
+        await message.answer(empty_key)
+        return
+    context, choices = _select(contexts, game_id)
+    if context is None and game_id is not None:
+        await message.answer(T.GAME_NOT_IN_LIST.format(game_id=game_id))
+        return
+    if context is None:
+        example = "/ask #3 текст" if as_giver else "/hint #3 текст"
+        await message.answer(
+            T.GAMES_CHOOSE_MANY.format(items=games_list(choices), example=example)
+        )
         return
 
-    target_id = ctx.pair.receiver_id if as_giver else ctx.pair.giver_id
+    target_id = context.pair.receiver_id if as_giver else context.pair.giver_id
     target = await repo.get_participant_by_id(target_id)
     if target is None:
-        await message.answer(T.ASK_NO_RECEIVER if as_giver else T.HINT_NO_GIVER)
+        await message.answer(empty_key)
         return
 
-    count = await repo.count_messages(ctx.game.id, ctx.participant.id, target.id)
+    count = await repo.count_messages(
+        context.game.id, context.participant.id, target.id
+    )
     if count >= MAX_ANON_PER_PAIR:
         await message.answer(T.ASK_TOO_MANY)
         return
 
-    await repo.add_message(ctx.game.id, ctx.participant.id, target.id, text)
+    await repo.add_message(context.game.id, context.participant.id, target.id, text)
     try:
         await message.bot.send_message(
             target.user_id, T.ANON_INCOMING.format(text=T.e(text))
@@ -230,6 +337,9 @@ async def _anon_command(
         await message.answer(T.ASK_UNDELIVERED)
         return
     await message.answer(T.ASK_SENT_TO_RECEIVER if as_giver else T.HINT_SENT_TO_GIVER)
+
+
+# --- благодарность ---
 
 
 @router.message(Command("thanks"))
@@ -242,7 +352,7 @@ async def thanks_handler(
     user = message.from_user
     if user is None:
         return
-    body = (command.args or "").strip()
+    game_id, body = split_payload(command.args or "")
     if not body:
         await message.answer(T.ASK_USAGE)
         return
@@ -250,19 +360,33 @@ async def thanks_handler(
         await message.answer(T.THANKS_TOO_LONG.format(limit=MAX_THANKS))
         return
 
-    ctx = await pair_as_receiver(repo, user.id)
-    if ctx is None:
+    contexts = await all_contexts(repo, user.id, as_giver=False)
+    if not contexts:
         await message.answer(T.THANKS_NO_PAIR)
         return
-    giver = await repo.get_participant_by_id(ctx.pair.giver_id)
+    context, choices = _select(contexts, game_id)
+    if context is None and game_id is not None:
+        await message.answer(T.GAME_NOT_IN_LIST.format(game_id=game_id))
+        return
+    if context is None:
+        await message.answer(
+            T.GAMES_CHOOSE_MANY.format(
+                items=games_list(choices), example="/thanks #3 текст"
+            )
+        )
+        return
+
+    giver = await repo.get_participant_by_id(context.pair.giver_id)
     if giver is not None and giver.revealed_at is not None:
         payload = T.THANKS_PUBLIC.format(text=T.e(body), name=T.e(giver.display_name))
     else:
         payload = T.THANKS_PUBLIC_ANON.format(text=T.e(body))
     try:
-        await message.bot.send_message(ctx.game.chat_id, payload)
+        await message.bot.send_message(context.game.chat_id, payload)
     except Exception:  # noqa: BLE001
-        logger.warning("Не смог опубликовать благодарность в чат %s", ctx.game.chat_id)
+        logger.warning(
+            "Не смог опубликовать благодарность в чат %s", context.game.chat_id
+        )
         await message.answer(T.THANKS_FAILED)
         return
     await message.answer(T.THANKS_SENT)

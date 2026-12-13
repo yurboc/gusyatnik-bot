@@ -107,6 +107,7 @@ class DeliveryService:
         for user_id in user_ids:
             if await self.notify(user_id, message):
                 sent += 1
+            await asyncio.sleep(0.04)
         return sent
 
 

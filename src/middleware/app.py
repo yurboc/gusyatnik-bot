@@ -12,6 +12,7 @@ from db.database import Database
 from db.repositories import GameRepository
 from services.delivery_service import DeliveryService
 from services.game_service import GameService
+from services.roster_service import RosterService
 
 
 class AppMiddleware(BaseMiddleware):
@@ -22,12 +23,14 @@ class AppMiddleware(BaseMiddleware):
         service: GameService,
         repo: GameRepository,
         delivery: DeliveryService,
+        roster: RosterService,
     ):
         self.db = db
         self.settings = settings
         self.service = service
         self.repo = repo
         self.delivery = delivery
+        self.roster = roster
 
     async def __call__(
         self,
@@ -40,4 +43,5 @@ class AppMiddleware(BaseMiddleware):
         data["service"] = self.service
         data["repo"] = self.repo
         data["delivery"] = self.delivery
+        data["roster"] = self.roster
         return await handler(event, data)

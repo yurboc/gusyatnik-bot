@@ -15,6 +15,7 @@ from db.repositories import GameRepository
 from domain.models import format_datetime, status_label
 from handlers.registration import join_by_code
 from services.game_service import GameService
+from services.roster_service import RosterService
 
 logger = logging.getLogger(__name__)
 router = Router(name=__name__)
@@ -25,11 +26,12 @@ async def start_handler(
     message: Message,
     command: CommandObject,
     service: GameService,
+    roster: RosterService,
     settings: Settings,
 ) -> None:
     payload = (command.args or "").strip()
     if payload.startswith("join_"):
-        await join_by_code(message, service, payload[len("join_") :])
+        await join_by_code(message, service, roster, payload[len("join_") :])
         return
     await message.answer(T.MSG_START)
 

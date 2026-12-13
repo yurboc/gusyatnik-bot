@@ -23,6 +23,7 @@ from middleware.throttle import ThrottleMiddleware
 from services.delivery_service import DeliveryService
 from services.game_service import GameService
 from services.reminder_service import ReminderService, reminder_loop
+from services.roster_service import RosterService
 
 logger = logging.getLogger(__name__)
 
@@ -86,7 +87,8 @@ def build_dispatcher(
     delivery = DeliveryService(bot, settings.timezone)
 
     dispatcher = Dispatcher(storage=SQLiteStorage(db))
-    middleware = AppMiddleware(db, settings, service, repo, delivery)
+    roster = RosterService(repo, delivery)
+    middleware = AppMiddleware(db, settings, service, repo, delivery, roster)
     dispatcher.message.outer_middleware(middleware)
     dispatcher.callback_query.outer_middleware(middleware)
     # Только колбэки: двойной клик по кнопке не должен повторять действие.
