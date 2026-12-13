@@ -234,6 +234,7 @@ async def test_end_to_end(app):
     invite = bot.session.texts(1)[-1]
     assert "Ссылка для участников" in invite
     assert "join_" in invite
+    assert "<code>" not in invite  # ссылка должна остаться кликабельной
 
     for offset, name in enumerate(["Даша", "Егор", "Женя"], start=200):
         update_id += 1
