@@ -14,7 +14,7 @@ Telegram ──polling──► aiogram Dispatcher
                         ├── routers
                         │    ├── common   /start /help /cancel /status
                         │    ├── registration  /join /wishes /leave
-                        │    ├── game     /ask /received /reveal /thanks
+                        │    ├── game     /ask /hint /received /reveal
                         │    └── admin    /newgame /draw /export /pairs /publish /exclude ...
                         ├── services  GameService · DrawService · DeliveryService · ExportService
                         │             RosterService (рассылка «состав изменился»)
@@ -45,7 +45,7 @@ games
 participants
   id INTEGER PK, game_id INTEGER FK, user_id INTEGER, username TEXT,
   display_name TEXT, wishes TEXT, about TEXT,
-  joined_at TEXT, received_at TEXT, revealed_at TEXT, thanks_sent INTEGER DEFAULT 0
+  joined_at TEXT, received_at TEXT, revealed_at TEXT
   UNIQUE(game_id, user_id)
 
 pairs
@@ -104,7 +104,7 @@ pairs_audit  -- для /resetdraw и разбора инцидентов
 
 По умолчанию распределение не знает никто, включая организатора: `/draw` шлёт каждому только его получателя, `/pairs` и `/export full` требуют явного подтверждения, обычный `/export` выгружает состав без пар.
 
-`/received` (или кнопка) → `received_at`, уведомление дарителю. Затем дарителю доступна кнопка «Раскрыть себя» → `revealed_at`, получателю приходит карточка. `/thanks <текст>` → публикация в чат игры (имя дарителя — только если `revealed_at` заполнен).
+`/received` (или кнопка) → `received_at`, уведомление дарителю. Затем дарителю доступна кнопка «Раскрыть себя» → `revealed_at`, получателю приходит карточка.
 
 ### 3.5. Напоминания
 
@@ -143,7 +143,7 @@ pairs_audit  -- для /resetdraw и разбора инцидентов
 `/newgame` в личке пишет `chat_id = 0` (сентинел «чата нет»); `Game.has_chat`
 отделяет такие игры от групповых. Приглашение не отправляется в чат: бот
 возвращает организатору ссылку `?start=join_<code>`, тот пересылает её сам.
-Публичные действия не падают, а меняют адресата: `/publish` и `/thanks`
+Публичные действия не падают, а меняют адресата: `/publish`
 уходят в личку организатору с пометкой «перешли в чат», `/close` отвечает
 только организатору. Ни схема БД, ни слои не меняются — это ветка в трёх
 хендлерах и один флаг модели.

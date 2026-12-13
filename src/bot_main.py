@@ -41,7 +41,7 @@ PARTICIPANT_COMMANDS = [
 ]
 
 ORGANIZER_COMMANDS = [
-    BotCommand(command="newgame", description="Создать игру в этом чате"),
+    BotCommand(command="newgame", description="Создать игру (чат или личка)"),
     BotCommand(command="exclude", description="Запретить обмен между двумя"),
     BotCommand(command="exclusions", description="Список запретов"),
     BotCommand(command="draw", description="Провести жеребьёвку"),
@@ -52,11 +52,7 @@ ORGANIZER_COMMANDS = [
     BotCommand(command="cancelgame", description="Отменить игру"),
 ]
 
-PRIVATE_MENU = [
-    command
-    for command in PARTICIPANT_COMMANDS + ORGANIZER_COMMANDS
-    if command.command != "newgame"
-]
+PRIVATE_MENU = PARTICIPANT_COMMANDS + ORGANIZER_COMMANDS
 GROUP_MENU = ORGANIZER_COMMANDS + [
     BotCommand(command="help", description="Справка"),
 ]

@@ -75,6 +75,15 @@ class GameRepository:
         )
         return Game.from_row(row) if row else None
 
+    async def active_games_of_admin(self, user_id: int) -> List[Game]:
+        placeholders = ",".join("?" for _ in ACTIVE_STATUSES)
+        rows = await self.db.fetch_all(
+            f"SELECT * FROM games WHERE created_by = ? AND status IN ({placeholders}) "
+            "ORDER BY id DESC",
+            (user_id, *ACTIVE_STATUSES),
+        )
+        return [Game.from_row(row) for row in rows]
+
     async def last_game_of_admin(self, user_id: int) -> Optional[Game]:
         placeholders = ",".join("?" for _ in ACTIVE_STATUSES)
         row = await self.db.fetch_one(

@@ -1,4 +1,4 @@
-"""Жизнь после жеребьёвки: вопросы, вручение, раскрытие, благодарности.
+"""Жизнь после жеребьёвки: вопросы, вручение и раскрытие.
 
 В цикле каждый участник одновременно и дарит, и получает, поэтому команды
 явно выбирают сторону пары:
@@ -334,10 +334,16 @@ async def _anon_command(
     # если писал даритель — отвечаем через /hint, если получатель — через /ask.
     reply_cmd = "/hint" if as_giver else "/ask"
     who = T.ANON_WHO_GIVER if as_giver else T.ANON_WHO_RECEIVER
+    game_label = f"{T.e(context.game.title)} · #{context.game.id}"
     try:
         await message.bot.send_message(
             target.user_id,
-            T.ANON_INCOMING.format(text=T.e(text), who=who, reply_cmd=reply_cmd),
+            T.ANON_INCOMING.format(
+                text=T.e(text),
+                who=who,
+                game=game_label,
+                reply_cmd=f"{reply_cmd} #{context.game.id}",
+            ),
         )
     except Exception:  # noqa: BLE001
         logger.warning("Анонимное сообщение не доставлено %s", target.user_id)

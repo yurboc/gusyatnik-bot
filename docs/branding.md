@@ -43,7 +43,7 @@ python3 -m venv /tmp/art && /tmp/art/bin/pip install pillow
 |---|---|---|
 | Имя (`setMyName`) | 64 | `Гусятник` |
 | Краткое описание (`setMyShortDescription`) | 120 | Тайный Санта для турклуба: честная жеребьёвка, пожелания и анонимные записки. |
-| Описание (`setMyDescription`) | 512 | «Гусятник — тайный Санта для турклуба.» + как играть, `/newgame`, `/ask`, `/hint`, `/received`, `/reveal`, `/thanks` |
+| Описание (`setMyDescription`) | 512 | «Гусятник — тайный Санта для турклуба.» + как играть, `/newgame`, `/ask`, `/hint`, `/received`, `/reveal` |
 
 Применяются скриптом (идемпотентно, токен из `.env`):
 

@@ -38,7 +38,19 @@ router = Router(name=__name__)
 async def _admin_game(
     message: Message, repo: GameRepository, settings: Settings, command: CommandObject
 ) -> Optional[Game]:
-    game = await resolve_game(message, repo, settings, command.args)
+    user = message.from_user
+    raw_args = (command.args or "").strip()
+    first = raw_args.split()[0] if raw_args else ""
+    explicit = first.lstrip("#") if first.lstrip("#").isdigit() else ""
+    if user is not None and not explicit and message.chat.type == "private":
+        games = await repo.active_games_of_admin(user.id)
+        if len(games) > 1:
+            # В личке может быть несколько игр: молча угадывать нельзя,
+            # особенно для /draw — задания уйдут не в ту игру.
+            items = "\n".join(f"{game.id}. {T.e(game.title)}" for game in games)
+            await message.answer(T.CHOOSE_GAME_ADMIN.format(items=items))
+            return None
+    game = await resolve_game(message, repo, settings, explicit)
     if game is None:
         await message.answer(T.NO_ACTIVE_GAME)
         return None
@@ -368,14 +380,17 @@ async def export_handler(
         )
         return
     payload = build_csv_bytes(game, participants, include_pairs=False)
-    await _send_csv(message, game, payload)
+    await _send_csv(message, game, payload, with_pairs=False)
     if message.chat.type != "private":
-        await message.answer("Файл отправил в личку.")
+        await message.answer(T.EXPORT_SENT_DM)
 
 
-async def _send_csv(message: Message, game: Game, payload: bytes) -> None:
+async def _send_csv(
+    message: Message, game: Game, payload: bytes, with_pairs: bool
+) -> None:
     document = BufferedInputFile(payload, filename=f"gusyatnik_{game.id}.csv")
-    caption = T.EXPORT_CAPTION.format(title=game.title)
+    template = T.EXPORT_CAPTION_FULL if with_pairs else T.EXPORT_CAPTION_PLAIN
+    caption = template.format(title=game.title)
     if message.chat.type == "private":
         await message.answer_document(document, caption=caption)
     else:
@@ -555,6 +570,7 @@ async def confirm_callback(
     query: CallbackQuery,
     service: GameService,
     repo: GameRepository,
+    delivery: DeliveryService,
     settings: Settings,
 ) -> None:
     payload = (query.data or "").split(":")
@@ -609,7 +625,7 @@ async def confirm_callback(
         await query.bot.send_document(
             query.from_user.id,
             document,
-            caption=T.EXPORT_CAPTION.format(title=game.title),
+            caption=T.EXPORT_CAPTION_FULL.format(title=game.title),
         )
         text = T.EXPORT_SENT_DM
     elif action == "publish":
@@ -635,6 +651,11 @@ async def confirm_callback(
             await query.bot.send_message(game.chat_id, done)
             text = done
         else:
+            participants = await repo.list_participants(game.id)
+            await delivery.notify_many(
+                [person.user_id for person in participants],
+                T.CLOSE_DONE.format(title=T.e(game.title)),
+            )
             text = T.CLOSE_DM_DONE.format(title=T.e(game.title))
     elif action == "cancelgame":
         await repo.set_status(game.id, STATUS_CANCELLED)

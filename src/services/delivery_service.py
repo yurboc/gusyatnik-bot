@@ -38,12 +38,14 @@ def task_text(game: Game, receiver: Participant, tz) -> str:
         else ""
     )
     return T.TASK_MESSAGE.format(
+        game=f"{T.e(game.title)} · #{game.id}",
         name=T.e(receiver.display_name),
         username=username,
         about=about,
         wishes=wishes,
         budget=budget,
         event=event,
+        ask_cmd=f"/ask #{game.id}",
     )
 
 

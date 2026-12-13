@@ -197,6 +197,18 @@ async def test_end_to_end(app):
     documents = [c for c in bot.session.calls if isinstance(c, SendDocument)]
     assert len(documents) == 1
     assert documents[0].chat_id == 1
+    assert "без распределения" in (documents[0].caption or "")
+
+    # 5b. Полный экспорт — только после подтверждения и с другой подписью
+    await send(1, group_id, "/export full", "supergroup")
+    assert "Выгрузить CSV с парами" in bot.session.texts(group_id)[-1]
+    update_id += 1
+    await dispatcher.feed_update(
+        bot, make_callback(update_id, 1, group_id, f"confirm:exportfull:{game.id}")
+    )
+    documents = [c for c in bot.session.calls if isinstance(c, SendDocument)]
+    assert len(documents) == 2
+    assert "Состав и пары" in (documents[1].caption or "")
 
     # 6. Отметка вручения и уведомление дарителю
     pairs = await repo.list_pairs(game.id)
@@ -261,11 +273,11 @@ async def test_end_to_end(app):
         )
     assert await repo.count_participants(dm_game.id) == 3
 
-    await send(1, 1, "/draw")
+    await send(1, 1, f"/draw {dm_game.id}")
     assert (await repo.get_game(dm_game.id)).is_drawn
 
     # 10. Публикация итогов уходит организатору, а не в чат с id 0
-    await send(1, 1, "/publish")
+    await send(1, 1, f"/publish {dm_game.id}")
     update_id += 1
     await dispatcher.feed_update(
         bot, make_callback(update_id, 1, 1, f"confirm:publish:{dm_game.id}")
@@ -273,3 +285,17 @@ async def test_end_to_end(app):
     admin_texts = bot.session.texts(1)
     assert any("Итоги гусятника" in text for text in admin_texts)
     assert any("Перешли это сообщение" in text for text in admin_texts)
+
+    # 11. Вторая игра в личке: команды без номера не угадывают, а спрашивают
+    await send(1, 1, "/newgame")
+    await send(1, 1, "Вторая личная")
+    await send(1, 1, "-")
+    await send(1, 1, "-")
+    await send(1, 1, "-")
+    second_dm = await repo.active_games_of_admin(1)
+    assert len(second_dm) >= 2
+    new_game_id = max(game.id for game in second_dm)
+
+    await send(1, 1, "/draw")
+    assert "несколько активных игр" in bot.session.texts(1)[-1]
+    assert (await repo.get_game(new_game_id)).is_registration

@@ -46,7 +46,7 @@ async def help_handler(
     user_id = message.from_user.id if message.from_user else 0
     body = T.MSG_HELP_PARTICIPANT
     if user_id in settings.admin_ids:
-        body += T.MSG_HELP_ADMIN
+        body += T.MSG_HELP_ADMIN + T.MSG_HELP_GLOBAL
     else:
         own = await service.repo.last_game_of_admin(user_id)
         if own is not None:
