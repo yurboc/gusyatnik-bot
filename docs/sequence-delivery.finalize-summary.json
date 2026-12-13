@@ -1,0 +1,67 @@
+{
+  "schemaVersion": 1,
+  "ok": false,
+  "command": "finalize",
+  "status": "skipped",
+  "type": "sequence",
+  "quality": "showcase",
+  "specification": {
+    "path": "/home/yurboc/projects/gusyatnik-bot/.archify/sequence-modes-20261213-234115/delivery.json",
+    "sha256": "4eae0c2a6bc98794914eb05fc22f6944e1ebb1673ee522f3ccf1e24bee6cf6b9",
+    "bytes": 3496
+  },
+  "artifact": {
+    "path": "/home/yurboc/projects/gusyatnik-bot/docs/sequence-delivery.html",
+    "sha256": "f75c2f5404b2c04f71fd53ff94ebafccd2479511d2ae5a0c111c7019a78f58d1",
+    "bytes": 949951
+  },
+  "gates": {
+    "validate": "pass",
+    "deliver": "pass",
+    "check": "pass",
+    "browser-check": "skipped"
+  },
+  "failedStage": "browser-check",
+  "diagnostics": [
+    {
+      "code": "viewer/chrome-unavailable",
+      "severity": "warning",
+      "message": "No supported browser found. Install Chrome/Chromium (or Microsoft Edge), or set ARCHIFY_CHROME to its executable path.",
+      "subject": {
+        "artifact": "/home/yurboc/projects/gusyatnik-bot/docs/sequence-delivery.html"
+      },
+      "evidence": {
+        "executable": null
+      },
+      "supportedFixes": [
+        "set ARCHIFY_CHROME to a Chrome/Chromium executable (or Microsoft Edge) and rerun browser-check"
+      ]
+    }
+  ],
+  "diagnosticSummary": {
+    "total": 1,
+    "shown": 1,
+    "truncated": false
+  },
+  "evidence": {
+    "receipt": "/home/yurboc/projects/gusyatnik-bot/docs/sequence-delivery.finalize.json",
+    "summaryReceipt": "/home/yurboc/projects/gusyatnik-bot/docs/sequence-delivery.finalize-summary.json",
+    "browserCheckReceipt": "/home/yurboc/projects/gusyatnik-bot/docs/sequence-delivery.browser-check.json"
+  },
+  "update": {
+    "status": "current",
+    "installedVersion": "3.3.5",
+    "availableVersion": "3.3.5",
+    "releaseNotes": null,
+    "checkedAt": "2026-12-13T15:55:06.547Z",
+    "source": "cache",
+    "noticeRequired": false,
+    "noticeText": null
+  },
+  "visualReview": "not-requested",
+  "durationMs": 1655,
+  "browserCheck": {
+    "requested": true,
+    "ran": false
+  }
+}

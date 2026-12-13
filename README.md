@@ -181,6 +181,7 @@ flake8 src tests
 | `docs/tasks.md` | задачи с трассировкой на требования |
 | `docs/decisions.md` | ADR-lite по ключевым решениям |
 | `docs/architecture.html` | интерактивная схема (archify) |
+| `docs/sequence-*.html` | сценарии: создание, жеребьёвка, записка, вручение, напоминания |
 | `docs/backlog.md` | что сознательно не сделано и сколько стоит |
 | `docs/deployment.md` | systemd, Docker/Compose, бэкапы, восстановление |
 

@@ -1,7 +1,9 @@
 # Архитектура: Telegram-бот «Гусятник»
 
-Версия 1.1. Источник требований — `docs/spec.md`. Интерактивная схема:
-[`architecture.html`](architecture.html) (построена archify из этого описания).
+Версия 1.4.1. Интерактивная схема: [`architecture.html`](architecture.html)
+(построена archify из этого описания). Сценарии: [`sequence-onboarding.html`](sequence-onboarding.html),
+[`sequence-draw.html`](sequence-draw.html), [`sequence-anon.html`](sequence-anon.html),
+[`sequence-delivery.html`](sequence-delivery.html), [`sequence-reminders.html`](sequence-reminders.html).
 
 ## 1. Обзор
 

@@ -1,0 +1,67 @@
+{
+  "schemaVersion": 1,
+  "ok": false,
+  "command": "finalize",
+  "status": "skipped",
+  "type": "sequence",
+  "quality": "showcase",
+  "specification": {
+    "path": "/home/yurboc/projects/gusyatnik-bot/.archify/sequence-modes-20261213-234115/reminders.json",
+    "sha256": "512efd8ed5dbf0a6fbbd7e2e6ab4d8364d2c301dddfbce9a0b1cebf9b1f6c210",
+    "bytes": 2885
+  },
+  "artifact": {
+    "path": "/home/yurboc/projects/gusyatnik-bot/docs/sequence-reminders.html",
+    "sha256": "cade87e080371120e4d702a0f99bd37416098ba391183cdbb3bb74eca23e52d5",
+    "bytes": 945869
+  },
+  "gates": {
+    "validate": "pass",
+    "deliver": "pass",
+    "check": "pass",
+    "browser-check": "skipped"
+  },
+  "failedStage": "browser-check",
+  "diagnostics": [
+    {
+      "code": "viewer/chrome-unavailable",
+      "severity": "warning",
+      "message": "No supported browser found. Install Chrome/Chromium (or Microsoft Edge), or set ARCHIFY_CHROME to its executable path.",
+      "subject": {
+        "artifact": "/home/yurboc/projects/gusyatnik-bot/docs/sequence-reminders.html"
+      },
+      "evidence": {
+        "executable": null
+      },
+      "supportedFixes": [
+        "set ARCHIFY_CHROME to a Chrome/Chromium executable (or Microsoft Edge) and rerun browser-check"
+      ]
+    }
+  ],
+  "diagnosticSummary": {
+    "total": 1,
+    "shown": 1,
+    "truncated": false
+  },
+  "evidence": {
+    "receipt": "/home/yurboc/projects/gusyatnik-bot/docs/sequence-reminders.finalize.json",
+    "summaryReceipt": "/home/yurboc/projects/gusyatnik-bot/docs/sequence-reminders.finalize-summary.json",
+    "browserCheckReceipt": "/home/yurboc/projects/gusyatnik-bot/docs/sequence-reminders.browser-check.json"
+  },
+  "update": {
+    "status": "current",
+    "installedVersion": "3.3.5",
+    "availableVersion": "3.3.5",
+    "releaseNotes": null,
+    "checkedAt": "2026-12-13T15:55:06.547Z",
+    "source": "cache",
+    "noticeRequired": false,
+    "noticeText": null
+  },
+  "visualReview": "not-requested",
+  "durationMs": 1388,
+  "browserCheck": {
+    "requested": true,
+    "ran": false
+  }
+}
