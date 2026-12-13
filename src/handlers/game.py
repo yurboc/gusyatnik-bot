@@ -328,9 +328,14 @@ async def _anon_command(
         return
 
     await repo.add_message(context.game.id, context.participant.id, target.id, text)
+    # Получатель должен отвечать той командой, которая ведёт обратно к отправителю:
+    # если писал даритель — отвечаем через /hint, если получатель — через /ask.
+    reply_cmd = "/hint" if as_giver else "/ask"
+    who = T.ANON_WHO_GIVER if as_giver else T.ANON_WHO_RECEIVER
     try:
         await message.bot.send_message(
-            target.user_id, T.ANON_INCOMING.format(text=T.e(text))
+            target.user_id,
+            T.ANON_INCOMING.format(text=T.e(text), who=who, reply_cmd=reply_cmd),
         )
     except Exception:  # noqa: BLE001
         logger.warning("Анонимное сообщение не доставлено %s", target.user_id)

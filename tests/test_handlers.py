@@ -204,11 +204,16 @@ async def test_end_to_end(app):
     ]
     assert notices
 
-    # 7. Анонимный вопрос получателю
+    # 7. Анонимный вопрос получателю: отвечать нужно /hint, а не /ask
     await send(giver.user_id, giver.user_id, "/ask Что любишь?")
-    assert any(
-        "Анонимное сообщение" in text for text in bot.session.texts(receiver.user_id)
-    )
+    incoming = [t for t in bot.session.texts(receiver.user_id) if "Анонимное" in t]
+    assert incoming and "/hint" in incoming[-1]
+    assert "дар" in incoming[-1]
+
+    # Обратное направление: получатель намекает дарителю — ответ /ask
+    await send(receiver.user_id, receiver.user_id, "/hint Мне бы термос")
+    back = [t for t in bot.session.texts(giver.user_id) if "Анонимное" in t]
+    assert back and "/ask" in back[-1]
 
     # 8. Посторонний не получает экспорт
     second = await repo.create_game(
