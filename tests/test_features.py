@@ -70,6 +70,17 @@ async def test_roster_skips_single_participant(db):
     assert delivery.sent == []
 
 
+async def test_events_and_stats(db):
+    service = GameService(db)
+    game = await make_game_with_players(db, count=3)
+    await service.draw(game.id)
+    stats = await service.repo.stats()
+    assert stats["draws"] == 1
+    assert stats["joined"] == 3
+    assert stats["participants"] == 3
+    assert stats["games"]["drawn"] == 1
+
+
 async def test_purge_removes_game_and_children(db):
     service = GameService(db)
     game = await make_game_with_players(db, count=3)

@@ -66,7 +66,7 @@ class GameService:
         code = new_invite_code()
         while await self.repo.game_by_invite(code) is not None:
             code = new_invite_code()
-        return await self.repo.create_game(
+        game = await self.repo.create_game(
             chat_id=chat_id,
             title=title,
             created_by=created_by,
@@ -75,6 +75,8 @@ class GameService:
             event_at=event_at,
             reg_deadline=reg_deadline,
         )
+        await self.repo.record_event("game_created", game.id)
+        return game
 
     async def join(
         self,
@@ -112,6 +114,7 @@ class GameService:
             return JoinResult(
                 JoinStatus.ALREADY, game=game, participant=participant, count=count
             )
+        await self.repo.record_event("participant_joined", game.id)
         return JoinResult(
             JoinStatus.OK, game=game, participant=participant, count=count
         )
@@ -146,6 +149,7 @@ class GameService:
         await self.repo.save_pairs(
             game_id, pairs, seed=seed, require_status=STATUS_REGISTRATION
         )
+        await self.repo.record_event("draw_done", game_id)
         logger.info("Жеребьёвка игры %s: %s пар", game_id, len(pairs))
         return DrawResult(
             game=game,

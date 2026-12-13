@@ -379,6 +379,46 @@ class GameRepository:
             for row in rows
         ]
 
+    # --- события и статистика ---
+    async def record_event(
+        self, kind: str, game_id: Optional[int] = None, value: int = 1
+    ) -> None:
+        await self.db.execute(
+            "INSERT INTO events (kind, game_id, value, created_at) "
+            "VALUES (?, ?, ?, ?)",
+            (kind, game_id, value, to_iso(utcnow())),
+        )
+
+    async def sum_events(self, kind: str) -> int:
+        row = await self.db.fetch_one(
+            "SELECT COALESCE(SUM(value), 0) AS n FROM events WHERE kind = ?",
+            (kind,),
+        )
+        return int(row["n"]) if row else 0
+
+    async def stats(self) -> dict:
+        games = {}
+        for row in await self.db.fetch_all(
+            "SELECT status, COUNT(*) AS n FROM games GROUP BY status"
+        ):
+            games[row["status"]] = int(row["n"])
+        participants = await self.db.fetch_one("SELECT COUNT(*) AS n FROM participants")
+        received = await self.db.fetch_one(
+            "SELECT COUNT(*) AS n FROM participants WHERE received_at IS NOT NULL"
+        )
+        revealed = await self.db.fetch_one(
+            "SELECT COUNT(*) AS n FROM participants WHERE revealed_at IS NOT NULL"
+        )
+        return {
+            "games": games,
+            "participants": int(participants["n"]),
+            "received": int(received["n"]),
+            "revealed": int(revealed["n"]),
+            "draws": await self.sum_events("draw_done"),
+            "failed": await self.sum_events("delivery_failed"),
+            "joined": await self.sum_events("participant_joined"),
+        }
+
     # --- напоминания ---
     async def reminder_sent(self, game_id: int, kind: str) -> bool:
         row = await self.db.fetch_one(

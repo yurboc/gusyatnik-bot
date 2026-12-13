@@ -70,6 +70,16 @@ CREATE TABLE IF NOT EXISTS reminders (
     PRIMARY KEY (game_id, kind)
 );
 
+CREATE TABLE IF NOT EXISTS events (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind       TEXT    NOT NULL,
+    game_id    INTEGER,
+    value      INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT    NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_events_kind ON events (kind, created_at);
+
 CREATE TABLE IF NOT EXISTS fsm_states (
     key        TEXT PRIMARY KEY,
     state      TEXT,

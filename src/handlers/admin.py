@@ -29,6 +29,7 @@ from services.delivery_service import DeliveryService
 from services.export_service import build_csv_bytes, pairs_lines
 from services.game_service import GameService
 from services.roster_service import RosterService
+from version import __version__
 
 logger = logging.getLogger(__name__)
 router = Router(name=__name__)
@@ -203,6 +204,8 @@ async def draw_handler(
         return
 
     report = await delivery.send_tasks(game, result.pairs)
+    if report.failed:
+        await repo.record_event("delivery_failed", game.id, len(report.failed))
     body = T.DRAW_OK.format(count=len(result.pairs))
     if report.failed:
         body += T.DRAW_DELIVERY_REPORT.format(
@@ -511,6 +514,36 @@ async def purge_handler(
     await message.answer(
         T.PURGE_CONFIRM.format(title=T.e(game.title)),
         reply_markup=confirm_keyboard("purge", game.id),
+    )
+
+
+@router.message(Command("stats"))
+async def stats_handler(
+    message: Message,
+    repo: GameRepository,
+    settings: Settings,
+) -> None:
+    user = message.from_user
+    if user is None or user.id not in settings.admin_ids:
+        await message.answer(T.ADMIN_ONLY)
+        return
+    data = await repo.stats()
+    games = data["games"]
+    active = games.get("registration", 0) + games.get("drawn", 0)
+    finished = games.get("finished", 0) + games.get("cancelled", 0)
+    await message.answer(
+        T.STATS.format(
+            version=__version__,
+            games=sum(games.values()),
+            active=active,
+            finished=finished,
+            participants=data["participants"],
+            joined=data["joined"],
+            draws=data["draws"],
+            received=data["received"],
+            revealed=data["revealed"],
+            failed=data["failed"],
+        )
     )
 
 

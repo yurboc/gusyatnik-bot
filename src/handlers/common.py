@@ -16,6 +16,7 @@ from domain.models import format_datetime, status_label
 from handlers.registration import join_by_code
 from services.game_service import GameService
 from services.roster_service import RosterService
+from version import __version__
 
 logger = logging.getLogger(__name__)
 router = Router(name=__name__)
@@ -51,6 +52,11 @@ async def help_handler(
         if own is not None:
             body += T.MSG_HELP_ADMIN
     await message.answer(body)
+
+
+@router.message(Command("version"))
+async def version_handler(message: Message) -> None:
+    await message.answer(T.VERSION_INFO.format(version=__version__))
 
 
 @router.message(Command("cancel"))

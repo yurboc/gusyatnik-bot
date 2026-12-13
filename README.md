@@ -1,5 +1,11 @@
 # Гусятник — Telegram-бот для тайного Санты в турклубе
 
+![version](https://img.shields.io/badge/version-1.4.0-2ea043)
+![python](https://img.shields.io/badge/python-3.9%2B-3776ab)
+![tests](https://img.shields.io/badge/tests-passing-2ea043)
+
+Документация на GitHub Pages: **https://yurboc.github.io/gusyatnik-bot/**
+
 Бот проводит «гусятник»: организатор создаёт игру в чате клуба, участники
 регистрируются и оставляют пожелания, бот проводит жеребьёвку и **приватно**
 выдаёт каждому дарителю его получателя. До вручения подарка даритель анонимен,
@@ -68,7 +74,7 @@
 Нужен Python 3.9+ и токен от [@BotFather](https://t.me/BotFather).
 
 ```bash
-git clone <repo> gusyatnik-bot && cd gusyatnik-bot
+git clone git@github.com:yurboc/gusyatnik-bot.git && cd gusyatnik-bot
 python3 -m venv venv && source venv/bin/activate
 pip install -r requirements.txt -r requirements-dev.txt   # dev: тесты и линтеры
 cp .env.example .env      # вписать BOT_TOKEN и ADMIN_IDS
@@ -140,6 +146,18 @@ deploy/backup.sh      # снимок в backups/, хранит 14 последн
 ```
 
 Восстановление и перенос данных — в `docs/deployment.md`.
+
+## Версии и релизы
+
+Версия — SemVer, единственный источник правды `src/version.py` (`__version__`).
+История изменений — `CHANGELOG.md`, релизы — git-теги `vX.Y.Z`.
+
+```bash
+git tag -a v1.4.0 -m "Гусятник 1.4.0" && git push origin v1.4.0
+```
+
+В боте версию видно командой `/version`, в логе при старте, у глобальных
+админов — `/stats` со сводкой по играм и доставкам.
 
 ## Разработка
 

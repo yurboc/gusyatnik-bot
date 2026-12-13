@@ -135,6 +135,13 @@ async def test_end_to_end(app):
         )
 
     group_id = -1001
+
+    # 0. Версия и статистика доступны
+    await send(1, 1, "/version")
+    assert "Гусятник" in bot.session.texts(1)[-1]
+    await send(1, 1, "/stats")
+    assert "Игр создано" in bot.session.texts(1)[-1]
+
     # 1. Создание игры в чате клуба
     await send(1, group_id, "/newgame", "supergroup", "Организатор")
     await send(1, group_id, "Гусятник на Майские", "supergroup")

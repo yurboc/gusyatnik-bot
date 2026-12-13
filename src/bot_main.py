@@ -24,6 +24,7 @@ from services.delivery_service import DeliveryService
 from services.game_service import GameService
 from services.reminder_service import ReminderService, reminder_loop
 from services.roster_service import RosterService
+from version import __version__
 
 logger = logging.getLogger(__name__)
 
@@ -108,7 +109,12 @@ def build_dispatcher(
 async def run(check_only: bool = False) -> int:
     settings = load_settings(require_token=not check_only)
     setup_logging(settings.log_level)
-    logger.info("Запуск: БД %s, часовой пояс %s", settings.db_path, settings.timezone)
+    logger.info(
+        "Гусятник %s: БД %s, часовой пояс %s",
+        __version__,
+        settings.db_path,
+        settings.timezone,
+    )
 
     db = Database(settings.db_path)
     await db.connect()

@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Гусятник — тайный Санта для турклуба</title>
+<style>
+  :root {
+    --bg: #0b2622;
+    --card: #123832;
+    --ink: #f4eee2;
+    --muted: #a8c3bc;
+    --accent: #f0853a;
+    --line: #1f4a43;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: radial-gradient(1200px 600px at 20% -10%, #17453d 0%, var(--bg) 60%);
+    color: var(--ink);
+    font: 16px/1.6 -apple-system, "Segoe UI", Roboto, Ubuntu, sans-serif;
+  }
+  main { max-width: 760px; margin: 0 auto; padding: 56px 20px 80px; }
+  header { display: flex; gap: 24px; align-items: center; margin-bottom: 40px; }
+  header img { width: 132px; height: 132px; border-radius: 50%; box-shadow: 0 8px 30px #0006; }
+  h1 { margin: 0 0 6px; font-size: 34px; letter-spacing: -0.02em; }
+  .lead { color: var(--muted); margin: 0; }
+  .cards { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+  a.card {
+    display: block; padding: 20px; border: 1px solid var(--line); border-radius: 16px;
+    background: var(--card); color: var(--ink); text-decoration: none; transition: .15s ease;
+  }
+  a.card:hover { border-color: var(--accent); transform: translateY(-2px); }
+  a.card b { display: block; margin-bottom: 6px; }
+  a.card span { color: var(--muted); font-size: 14px; }
+  footer { margin-top: 48px; color: var(--muted); font-size: 14px; }
+  code { background: #0a201c; border: 1px solid var(--line); border-radius: 6px; padding: 1px 6px; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <img src="assets/bot-avatar-512.png" alt="Гусь с рюкзаком у костра">
+    <div>
+      <h1>Гусятник</h1>
+      <p class="lead">Telegram-бот для тайного Санты в турклубе: жеребьёвка,
+      пожелания и анонимные записки. Один процесс, SQLite, без внешних сервисов.</p>
+    </div>
+  </header>
+
+  <div class="cards">
+    <a class="card" href="architecture.html">
+      <b>Архитектура</b>
+      <span>Интерактивная схема: слои, поток апдейта, жеребьёвка, границы доверия</span>
+    </a>
+    <a class="card" href="https://github.com/yurboc/gusyatnik-bot/blob/main/docs/spec.md">
+      <b>Спецификация</b>
+      <span>Требования FR/NFR, допущения и критерии приёмки</span>
+    </a>
+    <a class="card" href="https://github.com/yurboc/gusyatnik-bot/blob/main/docs/deployment.md">
+      <b>Деплой</b>
+      <span>systemd, Docker Compose, бэкапы и восстановление</span>
+    </a>
+    <a class="card" href="https://github.com/yurboc/gusyatnik-bot/blob/main/docs/backlog.md">
+      <b>Бэклог</b>
+      <span>Что сознательно не сделано и сколько это стоит</span>
+    </a>
+  </div>
+
+  <footer>
+    Репозиторий: <a href="https://github.com/yurboc/gusyatnik-bot" style="color:var(--accent)">github.com/yurboc/gusyatnik-bot</a>.
+    Бот: <a href="https://t.me/gusyatbot" style="color:var(--accent)">@gusyatbot</a>.
+  </footer>
+</main>
+</body>
+</html>

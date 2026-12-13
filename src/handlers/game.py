@@ -105,6 +105,7 @@ async def mark_received(
     if ctx.participant.received_at is not None:
         return T.RECEIVED_ALREADY
     await repo.set_received(ctx.participant.id)
+    await repo.record_event("received", ctx.game.id)
     giver = await repo.get_participant_by_id(ctx.pair.giver_id)
     if giver is not None:
         await delivery.notify(
@@ -119,6 +120,7 @@ async def reveal_giver(repo: GameRepository, bot: Bot, ctx: PairContext) -> str:
     if ctx.participant.revealed_at is not None:
         return T.REVEAL_ALREADY
     await repo.set_revealed(ctx.participant.id)
+    await repo.record_event("reveal", ctx.game.id)
     receiver = await repo.get_participant_by_id(ctx.pair.receiver_id)
     if receiver is not None:
         username = f"@{receiver.username}" if receiver.username else ""
