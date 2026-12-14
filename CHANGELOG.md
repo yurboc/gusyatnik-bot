@@ -2,6 +2,13 @@
 
 Формат — [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/), версии — SemVer.
 
+## [1.5.1] — 2026-12-14
+
+### Добавлено
+- страница «История версий» на сайте: `docs/changelog.html` собирается из
+  `CHANGELOG.md` скриптом `tools/build_site.py` (шаг в GitHub Pages),
+  ссылка — с главной.
+
 ## [1.5.0] — 2026-12-13
 
 ### Добавлено
