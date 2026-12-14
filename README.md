@@ -1,6 +1,6 @@
 # Гусятник — Telegram-бот для тайного Санты в турклубе
 
-![version](https://img.shields.io/badge/version-1.5.1-2ea043)
+![version](https://img.shields.io/badge/version-1.5.2-2ea043)
 ![python](https://img.shields.io/badge/python-3.9%2B-3776ab)
 ![tests](https://img.shields.io/badge/tests-passing-2ea043)
 

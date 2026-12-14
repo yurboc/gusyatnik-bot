@@ -99,7 +99,13 @@ def main() -> None:
     if match:
         version = match.group(1)
 
-    body = convert(CHANGELOG.read_text())
+    text = CHANGELOG.read_text()
+    # Заголовок «Changelog» и строку про формат даёт сама страница,
+    # поэтому берём содержимое начиная с первого релиза.
+    start = text.find("\n## ")
+    if start != -1:
+        text = text[start + 1 :]
+    body = convert(text)
     OUT.write_text(
         f"""<!doctype html>
 <html lang="ru">
