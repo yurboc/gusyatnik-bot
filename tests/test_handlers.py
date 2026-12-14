@@ -167,6 +167,13 @@ async def test_end_to_end(app):
         )
     assert await repo.count_participants(game.id) == 3
 
+    # 2b. Любой участник видит полный список без пожеланий и пар
+    await send(101, 101, "/members")
+    roster = bot.session.texts(101)[-1]
+    assert "Участников: 3" in roster
+    assert "1. Тест" in roster and "3. Тест" in roster
+    assert "пожелания" not in roster.lower()
+
     # 3. Пожелания
     await send(101, 101, "/wishes")
     await send(101, 101, "Термос и носки")

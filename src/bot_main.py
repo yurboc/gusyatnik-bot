@@ -32,6 +32,7 @@ PARTICIPANT_COMMANDS = [
     BotCommand(command="start", description="Приветствие и вход по ссылке"),
     BotCommand(command="wishes", description="Пожелания к подарку"),
     BotCommand(command="status", description="Мои игры"),
+    BotCommand(command="members", description="Список участников игры"),
     BotCommand(command="ask", description="Анонимно написать получателю"),
     BotCommand(command="hint", description="Анонимно намекнуть дарителю"),
     BotCommand(command="received", description="Подарок получен"),

@@ -25,6 +25,7 @@ from domain.models import Game, Pair, Participant
 from keyboards.inline import reveal_keyboard
 from services.delivery_service import DeliveryService
 from services.game_service import GameService
+from services.roster_service import roster_lines
 
 logger = logging.getLogger(__name__)
 router = Router(name=__name__)
@@ -134,6 +135,54 @@ async def reveal_giver(repo: GameRepository, bot: Bot, ctx: PairContext) -> str:
         except Exception:  # noqa: BLE001 - получатель мог заблокировать бота
             logger.warning("Не смог отправить раскрытие %s", receiver.user_id)
     return T.REVEAL_OK
+
+
+# --- состав игры ---
+
+
+@router.message(Command("members"))
+async def members_handler(
+    message: Message,
+    command: CommandObject,
+    service: GameService,
+    repo: GameRepository,
+) -> None:
+    """Любой участник может посмотреть полный список — без пожеланий и пар."""
+    user = message.from_user
+    if user is None:
+        return
+    games = [game for game in await repo.list_games_for_user(user.id) if game.is_active]
+    if not games:
+        await message.answer(T.MEMBERS_NO_GAME)
+        return
+
+    raw = (command.args or "").strip()
+    game_id, _ = split_payload(raw)
+    if game_id is None and raw.isdigit():
+        game_id = int(raw)
+
+    if game_id is not None:
+        game = next((game for game in games if game.id == game_id), None)
+        if game is None:
+            await message.answer(T.GAME_NOT_IN_LIST.format(game_id=game_id))
+            return
+    elif len(games) == 1:
+        game = games[0]
+    else:
+        items = "\n".join(f"{game.id}. {T.e(game.title)}" for game in games)
+        await message.answer(
+            T.GAMES_CHOOSE_MANY.format(items=items, example="/members #3")
+        )
+        return
+
+    participants = await repo.list_participants(game.id)
+    await message.answer(
+        T.MEMBERS_HEADER.format(
+            title=T.e(game.title),
+            count=len(participants),
+            list=roster_lines(participants),
+        )
+    )
 
 
 # --- вручение ---

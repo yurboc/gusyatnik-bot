@@ -1,6 +1,6 @@
 # Гусятник — Telegram-бот для тайного Санты в турклубе
 
-![version](https://img.shields.io/badge/version-1.4.1-2ea043)
+![version](https://img.shields.io/badge/version-1.5.0-2ea043)
 ![python](https://img.shields.io/badge/python-3.9%2B-3776ab)
 ![tests](https://img.shields.io/badge/tests-passing-2ea043)
 
@@ -50,6 +50,7 @@
 | `/wishes` | участник | пожелания и «о себе» до жеребьёвки |
 | `/leave` | участник | выйти до жеребьёвки |
 | `/status` | участник | мои игры и статус |
+| `/members [#id]` | участник | полный список участников игры (без пожеланий и пар) |
 | `/exclude @a @b` | организатор | запретить обмен подарками между двумя участниками |
 | `/unexclude`, `/exclusions` | организатор | снять запрет, список запретов |
 | `/draw` | организатор | жеребьёвка + выдача заданий |
