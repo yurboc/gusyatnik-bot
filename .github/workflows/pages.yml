@@ -18,7 +18,9 @@ permissions:
 
 concurrency:
   group: pages
-  cancel-in-progress: true
+  # Не отменяем идущий деплой: прерванный deployment оставляет окружение
+  # в состоянии, из-за которого следующий deploy-pages падает.
+  cancel-in-progress: false
 
 jobs:
   deploy:
