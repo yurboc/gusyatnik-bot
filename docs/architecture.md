@@ -46,7 +46,6 @@ participants
   id INTEGER PK, game_id INTEGER FK, user_id INTEGER, username TEXT,
   display_name TEXT, wishes TEXT, about TEXT,
   joined_at TEXT
-  -- received_at, revealed_at: legacy-колонки прежних версий, код их не использует
   UNIQUE(game_id, user_id)
 
 pairs

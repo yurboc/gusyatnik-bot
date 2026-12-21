@@ -2,6 +2,21 @@
 
 Формат — [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/), версии — SemVer.
 
+## [2.1.0] — 2026-12-22
+
+### Изменено
+- база очищена от legacy: колонки `participants.received_at` и
+  `participants.revealed_at` удалены (таблица пересобрана скриптом
+  `deploy/migrate_2_1_drop_legacy.py`, id и связи сохранены — SQLite 3.34
+  не умеет `DROP COLUMN`);
+- из `events` удалены 5 записей снятых функций (`received`, `reveal`);
+- `src/db/schema.sql` и `docs/architecture.md` приведены в соответствие.
+
+### Проверено
+- бэкап до миграции: `backups/gusyatnik-2026-12-22-0127.db`, `integrity_check: ok`;
+- сверка до/после: 22 участника с теми же id, 22 пары совпадают,
+  `foreign_key_check` — 0 нарушений, `quick_check: ok`, бот запускается.
+
 ## [2.0.1] — 2026-12-21
 
 ### Исправлено (по итогам ревью 2.0.0)

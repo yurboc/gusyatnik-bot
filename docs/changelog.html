@@ -39,6 +39,18 @@
   <h1>История версий</h1>
   <p>Формат — Keep a Changelog, версии — SemVer. Источник:
   <a href="https://github.com/yurboc/gusyatnik-bot/blob/main/CHANGELOG.md">CHANGELOG.md</a>.</p>
+<h2 id="210-2026-12-22">[2.1.0] — 2026-12-22</h2>
+<h3 id="изменено">Изменено</h3>
+<ul>
+<li>база очищена от legacy: колонки <code>participants.received_at</code> и <code>participants.revealed_at</code> удалены (таблица пересобрана скриптом <code>deploy/migrate_2_1_drop_legacy.py</code>, id и связи сохранены — SQLite 3.34 не умеет <code>DROP COLUMN</code>);</li>
+<li>из <code>events</code> удалены 5 записей снятых функций (<code>received</code>, <code>reveal</code>);</li>
+<li><code>src/db/schema.sql</code> и <code>docs/architecture.md</code> приведены в соответствие.</li>
+</ul>
+<h3 id="проверено">Проверено</h3>
+<ul>
+<li>бэкап до миграции: <code>backups/gusyatnik-2026-12-22-0127.db</code>, <code>integrity_check: ok</code>;</li>
+<li>сверка до/после: 22 участника с теми же id, 22 пары совпадают, <code>foreign_key_check</code> — 0 нарушений, <code>quick_check: ok</code>, бот запускается.</li>
+</ul>
 <h2 id="201-2026-12-21">[2.0.1] — 2026-12-21</h2>
 <h3 id="исправлено-по-итогам-ревью-200">Исправлено (по итогам ревью 2.0.0)</h3>
 <ul>
@@ -58,7 +70,7 @@
 <li><code>/export</code> и <code>/export full</code>: CSV больше не выгружается (FR-21 снят), состав виден по <code>/members</code>, пары — по <code>/pairs</code> после подтверждения;</li>
 <li>тексты, клавиатуры и события <code>received</code>/<code>reveal</code>, сервис <code>export_service.py</code> (форматирование пар переехало в <code>domain/pairs.py</code>).</li>
 </ul>
-<h3 id="изменено">Изменено</h3>
+<h3 id="изменено-2">Изменено</h3>
 <ul>
 <li><code>/stats</code> больше не считает отметки вручения и раскрытия;</li>
 <li>напоминания не предлагают «отметить получение»;</li>
@@ -77,12 +89,12 @@
 <li>тексты сделаны разными для чата и лички: в группе сообщения больше не содержат <code>/draw</code>, <code>/export</code>, <code>/close</code>, <code>/cancelgame</code>, в личке — прежние;</li>
 <li><code>/start</code> и <code>/help</code> в группе не печатают организаторские команды, в личке справка и приветствие не изменились.</li>
 </ul>
-<h3 id="изменено-2">Изменено</h3>
+<h3 id="изменено-3">Изменено</h3>
 <ul>
 <li>тесты: меню группы снова содержит команды организатора (46 тестов).</li>
 </ul>
 <h2 id="160-2026-12-20">[1.6.0] — 2026-12-20</h2>
-<h3 id="изменено-3">Изменено</h3>
+<h3 id="изменено-4">Изменено</h3>
 <ul>
 <li>из сообщений, которые видны в общем чате, убраны упоминания <code>/draw</code>, <code>/export</code>, <code>/close</code>, <code>/cancelgame</code>: жеребьёвка, отмена и запреты больше не рекламируются участникам;</li>
 <li>подсказка при создании игры без дедлайна перестала ссылаться на <code>/draw</code>.</li>
@@ -130,7 +142,7 @@
 <li>бэкап через <code>sqlite3.backup</code> без CLI и ежедневный cron;</li>
 <li>GitHub Pages с интерактивной схемой архитектуры (archify).</li>
 </ul>
-<h3 id="изменено-4">Изменено</h3>
+<h3 id="изменено-5">Изменено</h3>
 <ul>
 <li>распределение по умолчанию не видит никто, включая организатора: <code>/pairs</code> и <code>/export full</code> только после подтверждения, обычный <code>/export</code> — без пар (FR-21, FR-22);</li>
 <li>входящая анонимная записка говорит, кто её отправил, и предлагает правильную команду ответа: <code>/hint</code> для дарителя, <code>/ask</code> для получателя;</li>
@@ -157,7 +169,7 @@
 <li>первый рабочий бот: создание игры, регистрация по deep-link, пожелания, жеребьёвка, выдача заданий, админ-команды.</li>
 </ul>
   <footer>
-    <a href="./">← На главную</a> · Гусятник 2.0.1
+    <a href="./">← На главную</a> · Гусятник 2.1.0
   </footer>
 </main>
 </body>
