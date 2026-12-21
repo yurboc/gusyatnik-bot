@@ -150,6 +150,7 @@ class Participant:
     wishes: Optional[str]
     about: Optional[str]
     joined_at: datetime
+    # Legacy-колонки: остались в схеме ради старых баз, код их не использует.
     received_at: Optional[datetime] = None
     revealed_at: Optional[datetime] = None
 

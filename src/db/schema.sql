@@ -28,6 +28,7 @@ CREATE TABLE IF NOT EXISTS participants (
     wishes       TEXT,
     about        TEXT,
     joined_at    TEXT    NOT NULL,
+    -- legacy: колонки прежних версий, теперь не используются
     received_at  TEXT,
     revealed_at  TEXT,
     UNIQUE (game_id, user_id)

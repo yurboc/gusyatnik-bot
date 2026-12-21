@@ -2,8 +2,7 @@
 
 Версия 1.4.1. Интерактивная схема: [`architecture.html`](architecture.html)
 (построена archify из этого описания). Сценарии: [`sequence-onboarding.html`](sequence-onboarding.html),
-[`sequence-draw.html`](sequence-draw.html), [`sequence-anon.html`](sequence-anon.html),
-[`sequence-delivery.html`](sequence-delivery.html), [`sequence-reminders.html`](sequence-reminders.html).
+[`sequence-draw.html`](sequence-draw.html), [`sequence-anon.html`](sequence-anon.html), [`sequence-reminders.html`](sequence-reminders.html).
 
 ## 1. Обзор
 
@@ -16,9 +15,9 @@ Telegram ──polling──► aiogram Dispatcher
                         ├── routers
                         │    ├── common   /start /help /cancel /status
                         │    ├── registration  /join /wishes /leave
-                        │    ├── game     /ask /hint /received /reveal
-                        │    └── admin    /newgame /draw /export /pairs /publish /exclude ...
-                        ├── services  GameService · DrawService · DeliveryService · ExportService
+                        │    ├── game     /ask /hint /members
+                        │    └── admin    /newgame /draw /pairs /publish /exclude ...
+                        ├── services  GameService · DrawService · DeliveryService
                         │             RosterService (рассылка «состав изменился»)
                         │             ReminderService (догоняющие напоминания)
                         └── storage   repositories → SQLite (WAL)
@@ -47,7 +46,8 @@ games
 participants
   id INTEGER PK, game_id INTEGER FK, user_id INTEGER, username TEXT,
   display_name TEXT, wishes TEXT, about TEXT,
-  joined_at TEXT, received_at TEXT, revealed_at TEXT
+  joined_at TEXT
+  -- received_at, revealed_at: legacy-колонки прежних версий, код их не использует
   UNIQUE(game_id, user_id)
 
 pairs
@@ -68,7 +68,7 @@ pairs_audit  -- для /resetdraw и разбора инцидентов
 Индексы: `participants(game_id)`, `pairs(game_id)`, `anon_messages(game_id, from_id, to_id)`, `games(chat_id, status)`.
 
 `status`: `registration` → (draw) → `drawn` → (close) → `finished`; `cancelled` — из любого состояния админом.
-Отметки вручения живут в `participants.received_at`, отдельного статуса на пару не нужно.
+Отметок вручения в боте нет: подарки вручают вживую, статус пары не хранится.
 
 ## 3. Ключевые сценарии
 
@@ -102,11 +102,9 @@ pairs_audit  -- для /resetdraw и разбора инцидентов
 - получатель отвечает `/ask` → уходит дарителю (маршрут по `pairs`);
 - в тексте нет имён; лимит 20 сообщений на пару, дальше отказ.
 
-### 3.4. Вручение и раскрытие
+### 3.4. Анонимность
 
-По умолчанию распределение не знает никто, включая организатора: `/draw` шлёт каждому только его получателя, `/pairs` и `/export full` требуют явного подтверждения, обычный `/export` выгружает состав без пар.
-
-`/received` (или кнопка) → `received_at`, уведомление дарителю. Затем дарителю доступна кнопка «Раскрыть себя» → `revealed_at`, получателю приходит карточка.
+По умолчанию распределение не знает никто, включая организатора: `/draw` шлёт каждому только его получателя, `/pairs` требует явного подтверждения. Раскрытия в боте нет — даритель остаётся анонимным, подарки вручают вживую.
 
 ### 3.5. Напоминания
 
@@ -172,7 +170,7 @@ src/
   fsm/sqlite_storage.py  BaseStorage поверх таблицы fsm_states
   domain/draw.py       чистая жеребьёвка (+ исключения)
   domain/models.py     dataclass-модели домена
-  services/      game_service.py · delivery_service.py · export_service.py · reminder_service.py
+  services/      game_service.py · delivery_service.py · reminder_service.py
   handlers/      common.py · registration.py · game.py · admin.py · errors.py
   keyboards/     inline.py
 deploy/          gusyatnik-bot.service · install.sh
@@ -194,4 +192,4 @@ tests/           test_draw.py · test_repositories.py · test_services.py
 | Нерешаемая конфигурация исключений | Явная диагностика до записи в БД; игра остаётся в registration |
 | Двойной `/draw` от двух админов одновременно | Транзакция + проверка статуса внутри неё; блокировка через `BEGIN IMMEDIATE` |
 | SQLite и конкурентные записи | WAL, короткие транзакции, один процесс |
-| Пользователь блокирует бота после жеребьёвки | Задание остаётся в БД, `/export` покажет пары |
+| Пользователь блокирует бота после жеребьёвки | Задание остаётся в БД, `/pairs` покажет пары после подтверждения |

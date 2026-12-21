@@ -3,7 +3,6 @@
 import pytest
 
 from db.repositories import GameRepository
-from domain.models import utcnow
 
 
 async def make_game(repo):
@@ -127,15 +126,3 @@ async def test_participants_without_wishes(db):
     await repo.update_profile(a.id, wishes="термос", about="горы")
     missing = await repo.participants_without_wishes(game.id)
     assert [p.id for p in missing] == [b.id]
-
-
-async def test_received_and_revealed(db):
-    repo = GameRepository(db)
-    game = await make_game(repo)
-    participant, _ = await repo.add_participant(game.id, 10, "Аня")
-    base = utcnow().replace(microsecond=0)
-    await repo.set_received(participant.id)
-    await repo.set_revealed(participant.id)
-    reloaded = await repo.get_participant(game.id, 10)
-    assert reloaded.received_at >= base
-    assert reloaded.revealed_at >= base

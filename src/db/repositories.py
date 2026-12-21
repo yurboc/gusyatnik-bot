@@ -173,6 +173,7 @@ class GameRepository:
                 "WHERE id = ?",
                 (STATUS_REGISTRATION, game_id),
             )
+            # legacy-колонки: сбрасываем вместе со старой жеребьёвкой
             await conn.execute(
                 "UPDATE participants SET received_at = NULL, revealed_at = NULL "
                 "WHERE game_id = ?",
@@ -303,19 +304,6 @@ class GameRepository:
             "DELETE FROM participants WHERE id = ?", (participant_id,)
         )
 
-    async def set_received(self, participant_id: int) -> None:
-        await self.db.execute(
-            "UPDATE participants SET received_at = ? "
-            "WHERE id = ? AND received_at IS NULL",
-            (to_iso(utcnow()), participant_id),
-        )
-
-    async def set_revealed(self, participant_id: int) -> None:
-        await self.db.execute(
-            "UPDATE participants SET revealed_at = ? WHERE id = ?",
-            (to_iso(utcnow()), participant_id),
-        )
-
     async def touch_participant(
         self,
         game_id: int,
@@ -412,17 +400,9 @@ class GameRepository:
         ):
             games[row["status"]] = int(row["n"])
         participants = await self.db.fetch_one("SELECT COUNT(*) AS n FROM participants")
-        received = await self.db.fetch_one(
-            "SELECT COUNT(*) AS n FROM participants WHERE received_at IS NOT NULL"
-        )
-        revealed = await self.db.fetch_one(
-            "SELECT COUNT(*) AS n FROM participants WHERE revealed_at IS NOT NULL"
-        )
         return {
             "games": games,
             "participants": int(participants["n"]),
-            "received": int(received["n"]),
-            "revealed": int(revealed["n"]),
             "draws": await self.sum_events("draw_done"),
             "failed": await self.sum_events("delivery_failed"),
             "joined": await self.sum_events("participant_joined"),

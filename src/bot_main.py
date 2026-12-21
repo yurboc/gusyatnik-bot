@@ -35,8 +35,6 @@ PARTICIPANT_COMMANDS = [
     BotCommand(command="members", description="Список участников игры"),
     BotCommand(command="ask", description="Анонимно написать получателю"),
     BotCommand(command="hint", description="Анонимно намекнуть дарителю"),
-    BotCommand(command="received", description="Подарок получен"),
-    BotCommand(command="reveal", description="Раскрыть себя получателю"),
     BotCommand(command="leave", description="Выйти из игры до жеребьёвки"),
     BotCommand(command="help", description="Справка"),
 ]
@@ -47,7 +45,6 @@ ORGANIZER_COMMANDS = [
     BotCommand(command="exclusions", description="Список запретов"),
     BotCommand(command="draw", description="Провести жеребьёвку"),
     BotCommand(command="pairs", description="Распределение (с подтверждением)"),
-    BotCommand(command="export", description="CSV состава (full — с парами)"),
     BotCommand(command="publish", description="Опубликовать итоги"),
     BotCommand(command="close", description="Завершить игру"),
     BotCommand(command="cancelgame", description="Отменить игру"),

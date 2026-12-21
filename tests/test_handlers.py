@@ -10,7 +10,13 @@ from aiogram import Bot
 from aiogram.client.default import DefaultBotProperties
 from aiogram.client.session.base import BaseSession
 from aiogram.enums import ParseMode
-from aiogram.methods import DeleteWebhook, GetMe, GetUpdates, SendDocument, SendMessage
+from aiogram.methods import (
+    DeleteWebhook,
+    GetMe,
+    GetUpdates,
+    SendDocument,
+    SendMessage,
+)
 from aiogram.types import CallbackQuery, Chat, Message, Update, User
 
 from config import Settings
@@ -214,36 +220,10 @@ async def test_end_to_end(app):
     )
     assert any("Пары в игре" in text for text in bot.session.texts(1))
 
-    # 5. Экспорт — только организатору в личку
-    await send(1, group_id, "/export", "supergroup")
-    documents = [c for c in bot.session.calls if isinstance(c, SendDocument)]
-    assert len(documents) == 1
-    assert documents[0].chat_id == 1
-    assert "без распределения" in (documents[0].caption or "")
-
-    # 5b. Полный экспорт — только после подтверждения и с другой подписью
-    await send(1, group_id, "/export full", "supergroup")
-    assert "Выгрузить CSV с парами" in bot.session.texts(group_id)[-1]
-    update_id += 1
-    await dispatcher.feed_update(
-        bot, make_callback(update_id, 1, group_id, f"confirm:exportfull:{game.id}")
-    )
-    documents = [c for c in bot.session.calls if isinstance(c, SendDocument)]
-    assert len(documents) == 2
-    assert "Состав и пары" in (documents[1].caption or "")
-
-    # 6. Отметка вручения и уведомление дарителю
     pairs = await repo.list_pairs(game.id)
     pair = pairs[0]
     receiver = await repo.get_participant_by_id(pair.receiver_id)
     giver = await repo.get_participant_by_id(pair.giver_id)
-    await send(receiver.user_id, receiver.user_id, "/received")
-    refreshed = await repo.get_participant_by_id(receiver.id)
-    assert refreshed.received_at is not None
-    notices = [
-        text for text in bot.session.texts(giver.user_id) if "подарок дошёл" in text
-    ]
-    assert notices
 
     # 7. Анонимный вопрос получателю: отвечать нужно /hint, а не /ask
     await send(giver.user_id, giver.user_id, "/ask Что любишь?")
@@ -256,15 +236,13 @@ async def test_end_to_end(app):
     back = [t for t in bot.session.texts(giver.user_id) if "Анонимное" in t]
     assert back and "/ask" in back[-1]
 
-    # 8. Посторонний не получает экспорт
+    # 8. Посторонний не получает распределение
     second = await repo.create_game(
         chat_id=-1002, title="Вторая игра", created_by=1, invite_code="CODE2345"
     )
-    before = len([c for c in bot.session.calls if isinstance(c, SendDocument)])
-    await send(777, -1002, "/export", "supergroup", "Чужой")
-    after = len([c for c in bot.session.calls if isinstance(c, SendDocument)])
-    assert before == after
+    await send(777, -1002, "/pairs", "supergroup", "Чужой")
     assert "организатора" in bot.session.texts(-1002)[-1]
+    assert not any("Пары в игре" in text for text in bot.session.texts(-1002))
     assert second.id != game.id
 
     # 9. Игра из лички: приглашение отдаётся организатору, в чат бот не пишет

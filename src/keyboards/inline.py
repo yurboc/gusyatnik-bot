@@ -24,27 +24,3 @@ def confirm_keyboard(action: str, game_id: int) -> InlineKeyboardMarkup:
             ]
         ]
     )
-
-
-def task_keyboard(game_id: int) -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup(
-        inline_keyboard=[
-            [
-                InlineKeyboardButton(
-                    text="🎁 Подарок получен", callback_data=f"received:{game_id}"
-                )
-            ]
-        ]
-    )
-
-
-def reveal_keyboard(game_id: int) -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup(
-        inline_keyboard=[
-            [
-                InlineKeyboardButton(
-                    text="🪿 Раскрыть себя", callback_data=f"reveal:{game_id}"
-                )
-            ]
-        ]
-    )

@@ -8,7 +8,7 @@ from typing import Optional
 from aiogram import Router
 from aiogram.filters import Command, CommandObject
 from aiogram.fsm.context import FSMContext
-from aiogram.types import BufferedInputFile, CallbackQuery, Message
+from aiogram.types import CallbackQuery, Message
 
 from config import Settings
 from const import text as T
@@ -26,7 +26,7 @@ from handlers.helpers import game_details, is_admin, resolve_game
 from handlers.registration import dialog_input
 from keyboards.inline import confirm_keyboard, invite_keyboard
 from services.delivery_service import DeliveryService
-from services.export_service import build_csv_bytes, pairs_lines
+from domain.pairs import pairs_lines
 from services.game_service import GameService
 from services.roster_service import RosterService
 from version import __version__
@@ -375,44 +375,6 @@ async def pairs_handler(
     )
 
 
-@router.message(Command("export"))
-async def export_handler(
-    message: Message,
-    command: CommandObject,
-    repo: GameRepository,
-    settings: Settings,
-) -> None:
-    game = await _admin_game(message, repo, settings, command)
-    if game is None:
-        return
-    participants = await repo.list_participants(game.id)
-    if not participants:
-        await message.answer(T.EXPORT_EMPTY)
-        return
-    full = "full" in (command.args or "").split()
-    if full:
-        await message.answer(
-            T.EXPORT_FULL_CONFIRM, reply_markup=confirm_keyboard("exportfull", game.id)
-        )
-        return
-    payload = build_csv_bytes(game, participants, include_pairs=False)
-    await _send_csv(message, game, payload, with_pairs=False)
-    if message.chat.type != "private":
-        await message.answer(T.EXPORT_SENT_DM)
-
-
-async def _send_csv(
-    message: Message, game: Game, payload: bytes, with_pairs: bool
-) -> None:
-    document = BufferedInputFile(payload, filename=f"gusyatnik_{game.id}.csv")
-    template = T.EXPORT_CAPTION_FULL if with_pairs else T.EXPORT_CAPTION_PLAIN
-    caption = template.format(title=game.title)
-    if message.chat.type == "private":
-        await message.answer_document(document, caption=caption)
-    else:
-        await message.bot.send_document(message.from_user.id, document, caption=caption)
-
-
 @router.message(Command("publish"))
 async def publish_handler(
     message: Message,
@@ -571,8 +533,6 @@ async def stats_handler(
             participants=data["participants"],
             joined=data["joined"],
             draws=data["draws"],
-            received=data["received"],
-            revealed=data["revealed"],
             failed=data["failed"],
         )
     )
@@ -630,21 +590,6 @@ async def confirm_callback(
             )
             await query.bot.send_message(query.from_user.id, body)
             text = T.PAIRS_SENT_DM
-    elif action == "exportfull":
-        participants = await repo.list_participants(game.id)
-        payload = build_csv_bytes(
-            game,
-            participants,
-            await repo.list_pairs(game.id),
-            include_pairs=True,
-        )
-        document = BufferedInputFile(payload, filename=f"gusyatnik_{game.id}-full.csv")
-        await query.bot.send_document(
-            query.from_user.id,
-            document,
-            caption=T.EXPORT_CAPTION_FULL.format(title=game.title),
-        )
-        text = T.EXPORT_SENT_DM
     elif action == "publish":
         participants = await repo.list_participants(game.id)
         pairs = await repo.list_pairs(game.id)
