@@ -174,6 +174,16 @@ async def test_end_to_end(app):
     assert "1. Тест" in roster and "3. Тест" in roster
     assert "пожелания" not in roster.lower()
 
+    # 2c. В общем чате не показываем организаторские команды
+    await send(101, group_id, "/help", "supergroup")
+    group_help = bot.session.texts(group_id)[-1]
+    assert "Организаторские команды" in group_help
+    assert "/draw" not in group_help and "/newgame" not in group_help
+
+    await send(101, group_id, "/start", "supergroup")
+    group_start = bot.session.texts(group_id)[-1]
+    assert "в личке" in group_start and "/newgame" not in group_start
+
     # 3. Пожелания
     await send(101, 101, "/wishes")
     await send(101, 101, "Термос и носки")

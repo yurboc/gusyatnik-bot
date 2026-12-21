@@ -34,6 +34,9 @@ async def start_handler(
     if payload.startswith("join_"):
         await join_by_code(message, service, roster, payload[len("join_") :])
         return
+    if message.chat.type != "private":
+        await message.answer(T.MSG_START_GROUP)
+        return
     await message.answer(T.MSG_START)
 
 
@@ -45,6 +48,12 @@ async def help_handler(
 ) -> None:
     user_id = message.from_user.id if message.from_user else 0
     body = T.MSG_HELP_PARTICIPANT
+    if message.chat.type != "private":
+        # В общем чате списка организаторских команд нет: их видно всем,
+        # а нажать и выполнить может только организатор.
+        body += T.MSG_HELP_GROUP
+        await message.answer(body)
+        return
     if user_id in settings.admin_ids:
         body += T.MSG_HELP_ADMIN + T.MSG_HELP_GLOBAL
     else:
