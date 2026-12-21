@@ -24,7 +24,7 @@ cd src && python bot_main.py --check   # проверка конфига и сх
 source venv/bin/activate
 black --check src tests
 flake8 src tests        # .flake8: 88, E203/E701
-pytest                  # 43 теста, сеть не нужна
+pytest                  # 46 тестов, сеть не нужна
 ```
 
 ## Конвенции
