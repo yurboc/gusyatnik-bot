@@ -75,7 +75,12 @@ async def newgame_handler(
     if message.chat.type != "private":
         existing = await service.repo.active_game_in_chat(message.chat.id)
         if existing is not None:
-            await message.answer(T.NEWGAME_EXISTS.format(title=T.e(existing.title)))
+            template = (
+                T.NEWGAME_EXISTS_GROUP
+                if message.chat.type != "private"
+                else T.NEWGAME_EXISTS
+            )
+            await message.answer(template.format(title=T.e(existing.title)))
             return
         chat_id = message.chat.id
     await state.set_state(NewGame.title)
@@ -118,7 +123,11 @@ async def newgame_event_at(
             return
     await state.update_data(event_at=event_at.isoformat() if event_at else None)
     await state.set_state(NewGame.reg_deadline)
-    await message.answer(T.ASK_REG_DEADLINE)
+    await message.answer(
+        T.ASK_REG_DEADLINE_GROUP
+        if message.chat.type != "private"
+        else T.ASK_REG_DEADLINE
+    )
 
 
 @router.message(NewGame.reg_deadline, dialog_input)
@@ -218,9 +227,16 @@ async def draw_handler(
     report = await delivery.send_tasks(game, result.pairs)
     if report.failed:
         await repo.record_event("delivery_failed", game.id, len(report.failed))
-    body = T.DRAW_OK.format(count=len(result.pairs))
+    body = (T.DRAW_OK_GROUP if message.chat.type != "private" else T.DRAW_OK).format(
+        count=len(result.pairs)
+    )
     if report.failed:
-        body += T.DRAW_DELIVERY_REPORT.format(
+        template = (
+            T.DRAW_DELIVERY_REPORT_GROUP
+            if message.chat.type != "private"
+            else T.DRAW_DELIVERY_REPORT
+        )
+        body += template.format(
             count=len(report.failed), names=T.e(report.failed_names)
         )
     await message.answer(body)
@@ -600,7 +616,8 @@ async def confirm_callback(
     await query.answer()
     if action == "reset":
         await service.reset_draw(game.id)
-        text = T.DRAW_RESET_DONE
+        in_group = query.message is not None and query.message.chat.type != "private"
+        text = T.DRAW_RESET_DONE_GROUP if in_group else T.DRAW_RESET_DONE
     elif action == "pairs":
         if not game.is_drawn:
             text = T.PAIRS_NOT_DRAWN

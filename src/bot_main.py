@@ -54,10 +54,7 @@ ORGANIZER_COMMANDS = [
 ]
 
 PRIVATE_MENU = PARTICIPANT_COMMANDS + ORGANIZER_COMMANDS
-# В общем чате показываем только то, что доступно любому участнику:
-# иначе люди жмут «Создать игру» или «Жеребьёвка» и получают отказ.
-GROUP_MENU = [
-    BotCommand(command="members", description="Список участников игры"),
+GROUP_MENU = ORGANIZER_COMMANDS + [
     BotCommand(command="help", description="Справка"),
 ]
 

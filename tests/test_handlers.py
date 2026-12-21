@@ -184,6 +184,11 @@ async def test_end_to_end(app):
     group_start = bot.session.texts(group_id)[-1]
     assert "в личке" in group_start and "/newgame" not in group_start
 
+    # 2d. Меню группы по-прежнему содержит команды организатора
+    from bot_main import GROUP_MENU  # noqa: PLC0415 - проверяем константу
+
+    assert "draw" in {command.command for command in GROUP_MENU}
+
     # 3. Пожелания
     await send(101, 101, "/wishes")
     await send(101, 101, "Термос и носки")
