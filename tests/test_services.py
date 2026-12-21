@@ -1,13 +1,17 @@
 """Сервисы: регистрация, жеребьёвка, напоминания."""
 
+from datetime import timedelta
 from zoneinfo import ZoneInfo
 
 import pytest
 
 from const.limits import STATUS_DRAWN
-from domain.pairs import pairs_lines
+from db.repositories import GameRepository
 from domain.draw import DrawAlreadyDone
+from domain.models import utcnow
+from domain.pairs import pairs_lines
 from services.game_service import GameService, JoinStatus
+from services.reminder_service import ReminderService
 
 TZ = ZoneInfo("Europe/Moscow")
 
@@ -108,3 +112,42 @@ async def test_pairs_lines_format(db):
     lines = pairs_lines(participants, pairs, mention=False)
     assert len(lines) == 3
     assert all("→" in line for line in lines)
+
+
+async def test_reminder_event(db):
+    service = GameService(db)
+    game = await seed_game(service, count=3)
+    await service.draw(game.id)
+    await service.repo.set_status(game.id, STATUS_DRAWN)
+    refreshed = await service.repo.get_game(game.id)
+    await db.execute(
+        "UPDATE games SET event_at = ? WHERE id = ?",
+        ((utcnow() + timedelta(hours=2)).isoformat(), game.id),
+    )
+
+    delivery = FakeDelivery()
+    reminders = ReminderService(None, GameRepository(db), delivery, TZ)
+    await reminders.tick()
+    assert len(delivery.sent) == 3
+
+    await reminders.tick()
+    assert len(delivery.sent) == 3  # повторно не отправляем
+
+    assert refreshed is not None
+
+
+async def test_reminder_wishes(db):
+    service = GameService(db)
+    game = await seed_game(service, count=2)
+    await db.execute(
+        "UPDATE games SET reg_deadline = ? WHERE id = ?",
+        ((utcnow() + timedelta(hours=1)).isoformat(), game.id),
+    )
+    participants = await service.repo.list_participants(game.id)
+    await service.repo.update_profile(participants[0].id, wishes="термос")
+
+    delivery = FakeDelivery()
+    reminders = ReminderService(None, GameRepository(db), delivery, TZ)
+    await reminders.tick()
+    assert len(delivery.sent) == 1
+    assert delivery.sent[0][0] == participants[1].user_id

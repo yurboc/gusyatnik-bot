@@ -150,9 +150,6 @@ class Participant:
     wishes: Optional[str]
     about: Optional[str]
     joined_at: datetime
-    # Legacy-колонки: остались в схеме ради старых баз, код их не использует.
-    received_at: Optional[datetime] = None
-    revealed_at: Optional[datetime] = None
 
     @classmethod
     def from_row(cls, row) -> "Participant":
@@ -165,8 +162,6 @@ class Participant:
             wishes=row["wishes"],
             about=row["about"],
             joined_at=from_iso(row["joined_at"]),
-            received_at=from_iso(row["received_at"]),
-            revealed_at=from_iso(row["revealed_at"]),
         )
 
     @property

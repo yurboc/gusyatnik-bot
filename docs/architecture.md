@@ -1,6 +1,6 @@
 # Архитектура: Telegram-бот «Гусятник»
 
-Версия 1.4.1. Интерактивная схема: [`architecture.html`](architecture.html)
+Версия 2.0. Интерактивная схема: [`architecture.html`](architecture.html)
 (построена archify из этого описания). Сценарии: [`sequence-onboarding.html`](sequence-onboarding.html),
 [`sequence-draw.html`](sequence-draw.html), [`sequence-anon.html`](sequence-anon.html), [`sequence-reminders.html`](sequence-reminders.html).
 
@@ -17,7 +17,7 @@ Telegram ──polling──► aiogram Dispatcher
                         │    ├── registration  /join /wishes /leave
                         │    ├── game     /ask /hint /members
                         │    └── admin    /newgame /draw /pairs /publish /exclude ...
-                        ├── services  GameService · DrawService · DeliveryService
+                        ├── services  GameService · DeliveryService
                         │             RosterService (рассылка «состав изменился»)
                         │             ReminderService (догоняющие напоминания)
                         └── storage   repositories → SQLite (WAL)
@@ -32,7 +32,6 @@ Telegram ──polling──► aiogram Dispatcher
 | Слои handlers → services → repos | «толстые» хендлеры | Жеребьёвку и права надо тестировать без Telegram; сервисы — чистые функции + БД |
 | FSM-состояния в SQLite | MemoryStorage, Redis | Рестарт не должен оставлять участника в «введите пожелания» навсегда |
 | Перестановка + отбраковка, откат на гамильтонов цикл | просто `random.shuffle` | Исключения (супруги) делают наивный шафл неверным; цикл гарантирует решение, если оно есть |
-| CSV, `;` + BOM | xlsx | Excel в русской локали открывает без танцев; нет зависимости от openpyxl |
 
 ## 2. Данные
 
@@ -59,10 +58,7 @@ exclusions
 
 anon_messages
   id INTEGER PK, game_id INTEGER, from_id INTEGER, to_id INTEGER,
-  text TEXT, created_at TEXT, delivered INTEGER DEFAULT 1
-
-pairs_audit  -- для /resetdraw и разбора инцидентов
-  id, game_id, giver_id, receiver_id, created_at
+  text TEXT, created_at TEXT
 ```
 
 Индексы: `participants(game_id)`, `pairs(game_id)`, `anon_messages(game_id, from_id, to_id)`, `games(chat_id, status)`.

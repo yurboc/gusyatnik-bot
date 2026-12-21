@@ -220,6 +220,12 @@ async def test_end_to_end(app):
     )
     assert any("Пары в игре" in text for text in bot.session.texts(1))
 
+    # 4c. Удалённые команды молчат: ни ответа, ни меню
+    before = len(bot.session.calls)
+    for removed in ("/received", "/reveal", "/export", "/export full"):
+        await send(1, group_id, removed, "supergroup")
+    assert len(bot.session.calls) == before
+
     pairs = await repo.list_pairs(game.id)
     pair = pairs[0]
     receiver = await repo.get_participant_by_id(pair.receiver_id)

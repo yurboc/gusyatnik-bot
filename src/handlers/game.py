@@ -1,4 +1,4 @@
-"""Жизнь после жеребьёвки: вопросы, вручение и раскрытие.
+"""Анонимная переписка дарителя и получателя.
 
 В цикле каждый участник одновременно и дарит, и получает, поэтому команды
 явно выбирают сторону пары:
@@ -15,7 +15,6 @@ from typing import List, Optional, Sequence, Tuple
 
 from aiogram import Router
 from aiogram.filters import Command, CommandObject
-from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 from aiogram.types import Message
 
 from const import text as T
@@ -77,21 +76,6 @@ def _select(
     if len(contexts) == 1:
         return contexts[0], ()
     return None, contexts
-
-
-def choose_keyboard(
-    contexts: Sequence[PairContext], action: str
-) -> InlineKeyboardMarkup:
-    rows = [
-        [
-            InlineKeyboardButton(
-                text=f"{ctx.game.id} · {ctx.game.title}"[:60],
-                callback_data=f"pick{action}:{ctx.game.id}",
-            )
-        ]
-        for ctx in contexts
-    ]
-    return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
 def games_list(contexts: Sequence[PairContext]) -> str:

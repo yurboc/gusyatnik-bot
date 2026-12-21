@@ -1,6 +1,6 @@
 # Гусятник — Telegram-бот для тайного Санты в турклубе
 
-![version](https://img.shields.io/badge/version-2.0.0-2ea043)
+![version](https://img.shields.io/badge/version-2.0.1-2ea043)
 ![python](https://img.shields.io/badge/python-3.9%2B-3776ab)
 ![tests](https://img.shields.io/badge/tests-passing-2ea043)
 
@@ -164,7 +164,7 @@ git tag -a v1.4.0 -m "Гусятник 1.4.0" && git push origin v1.4.0
 
 ```bash
 source venv/bin/activate
-pytest                                   # 44 теста, включая сквозной сценарий
+pytest                                   # 46 тестов, включая сквозной сценарий
 black --check src tests
 flake8 src tests
 ```

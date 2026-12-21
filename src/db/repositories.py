@@ -173,12 +173,6 @@ class GameRepository:
                 "WHERE id = ?",
                 (STATUS_REGISTRATION, game_id),
             )
-            # legacy-колонки: сбрасываем вместе со старой жеребьёвкой
-            await conn.execute(
-                "UPDATE participants SET received_at = NULL, revealed_at = NULL "
-                "WHERE game_id = ?",
-                (game_id,),
-            )
 
     async def list_pairs(self, game_id: int) -> List[Pair]:
         rows = await self.db.fetch_all(
