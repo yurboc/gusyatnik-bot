@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import sqlite3
+
 from typing import List, Optional, Sequence, Tuple
 
 from const.limits import ACTIVE_STATUSES, STATUS_DRAWN, STATUS_REGISTRATION
@@ -169,8 +171,8 @@ class GameRepository:
         async with self.db.transaction() as conn:
             await conn.execute("DELETE FROM pairs WHERE game_id = ?", (game_id,))
             await conn.execute(
-                "UPDATE games SET status = ?, drawn_at = NULL, draw_seed = NULL "
-                "WHERE id = ?",
+                "UPDATE games SET status = ?, drawn_at = NULL, draw_seed = NULL, "
+                "reg_deadline = NULL WHERE id = ?",
                 (STATUS_REGISTRATION, game_id),
             )
 
@@ -219,6 +221,102 @@ class GameRepository:
         created = await self.get_participant(game_id, user_id)
         assert created is not None
         return created, True
+
+    async def join_atomic(
+        self,
+        game_id: int,
+        user_id: int,
+        display_name: str,
+        username: Optional[str],
+        max_participants: int,
+    ) -> str:
+        """Проверки статуса, дедлайна и лимита вместе со вставкой в одной транзакции."""
+        now = to_iso(utcnow())
+        async with self.db.transaction() as conn:
+            cursor = await conn.execute(
+                "SELECT status, reg_deadline FROM games WHERE id = ?", (game_id,)
+            )
+            row = await cursor.fetchone()
+            await cursor.close()
+            if row is None:
+                return "not_found"
+            if row["status"] != STATUS_REGISTRATION:
+                return "closed"
+            if row["reg_deadline"] and row["reg_deadline"] < now:
+                return "closed"
+            cursor = await conn.execute(
+                "SELECT id FROM participants WHERE game_id = ? AND user_id = ?",
+                (game_id, user_id),
+            )
+            existing = await cursor.fetchone()
+            await cursor.close()
+            if existing is not None:
+                return "already"
+            cursor = await conn.execute(
+                "SELECT COUNT(*) AS n FROM participants WHERE game_id = ?",
+                (game_id,),
+            )
+            count = int((await cursor.fetchone())["n"])
+            await cursor.close()
+            if count >= max_participants:
+                return "full"
+            await conn.execute(
+                "INSERT INTO participants (game_id, user_id, username, display_name, "
+                "joined_at) VALUES (?, ?, ?, ?, ?)",
+                (game_id, user_id, username, display_name, now),
+            )
+            return "ok"
+
+    async def leave_atomic(self, game_id: int, user_id: int) -> bool:
+        async with self.db.transaction() as conn:
+            cursor = await conn.execute(
+                "SELECT status FROM games WHERE id = ?", (game_id,)
+            )
+            row = await cursor.fetchone()
+            await cursor.close()
+            if row is None or row["status"] != STATUS_REGISTRATION:
+                return False
+            cursor = await conn.execute(
+                "DELETE FROM participants WHERE game_id = ? AND user_id = ?",
+                (game_id, user_id),
+            )
+            return cursor.rowcount > 0
+
+    async def draw_atomic(self, game_id: int, compute, require_status: str) -> list:
+        """Читает состав и запреты, считает пары и пишет их в одной транзакции."""
+        drawn_at = to_iso(utcnow())
+        async with self.db.transaction() as conn:
+            cursor = await conn.execute(
+                "SELECT status FROM games WHERE id = ?", (game_id,)
+            )
+            row = await cursor.fetchone()
+            await cursor.close()
+            if row is None or row["status"] != require_status:
+                raise DrawAlreadyDone("жеребьёвка уже проведена")
+            cursor = await conn.execute(
+                "SELECT id FROM participants WHERE game_id = ? ORDER BY id", (game_id,)
+            )
+            ids = [int(r["id"]) for r in await cursor.fetchall()]
+            await cursor.close()
+            cursor = await conn.execute(
+                "SELECT a_id, b_id FROM exclusions WHERE game_id = ?", (game_id,)
+            )
+            exclusions = [
+                (int(r["a_id"]), int(r["b_id"])) for r in await cursor.fetchall()
+            ]
+            await cursor.close()
+            pairs = compute(ids, exclusions)
+            await conn.execute("DELETE FROM pairs WHERE game_id = ?", (game_id,))
+            await conn.executemany(
+                "INSERT INTO pairs (game_id, giver_id, receiver_id) VALUES (?, ?, ?)",
+                [(game_id, giver, receiver) for giver, receiver in pairs],
+            )
+            await conn.execute(
+                "UPDATE games SET status = ?, drawn_at = ?, draw_seed = NULL "
+                "WHERE id = ?",
+                (STATUS_DRAWN, drawn_at, game_id),
+            )
+        return pairs
 
     async def get_participant(
         self, game_id: int, user_id: int
@@ -319,7 +417,7 @@ class GameRepository:
                 "INSERT INTO exclusions (game_id, a_id, b_id) VALUES (?, ?, ?)",
                 (game_id, a_id, b_id),
             )
-        except Exception:  # sqlite3.IntegrityError, но не тащим зависимость
+        except sqlite3.IntegrityError:
             return False
         return True
 
@@ -410,11 +508,8 @@ class GameRepository:
         return row is not None
 
     async def mark_reminder(self, game_id: int, kind: str) -> None:
-        try:
-            await self.db.execute(
-                "INSERT OR IGNORE INTO reminders (game_id, kind, sent_at) "
-                "VALUES (?, ?, ?)",
-                (game_id, kind, to_iso(utcnow())),
-            )
-        except Exception:  # noqa: BLE001 - повторная вставка не критична
-            pass
+        await self.db.execute(
+            "INSERT OR IGNORE INTO reminders (game_id, kind, sent_at) "
+            "VALUES (?, ?, ?)",
+            (game_id, kind, to_iso(utcnow())),
+        )

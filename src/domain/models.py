@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import random
+from html import escape
 import secrets
 from dataclasses import dataclass
 from datetime import datetime, time, timedelta, timezone
@@ -58,8 +59,13 @@ DATE_FORMATS = (
 )
 
 
-def parse_user_datetime(text: str, tz) -> Optional[datetime]:
-    """Разбирает дату из сообщения пользователя. Возвращает aware datetime в UTC."""
+def parse_user_datetime(text: str, tz, end_of_day: bool = False) -> Optional[datetime]:
+    """Разбирает дату из сообщения пользователя. Возвращает aware datetime в UTC.
+
+    - год не указан — берём ближайший будущий (29.02 тоже работает);
+    - прошедшие даты отклоняются;
+    - без времени: 12:00 для события, 23:59 для конца дня (дедлайн).
+    """
     raw = (text or "").strip()
     if not raw:
         return None
@@ -68,17 +74,37 @@ def parse_user_datetime(text: str, tz) -> Optional[datetime]:
         try:
             parsed = datetime.strptime(raw, fmt)
         except ValueError:
-            continue
+            # 29.02 без года: strptime подставляет 1900 (не високосный),
+            # поэтому пробуем с явным високосным годом.
+            if "%Y" not in fmt:
+                try:
+                    parsed = datetime.strptime(raw + ".2024", fmt + ".%Y")
+                except ValueError:
+                    continue
+            else:
+                continue
         has_time = "%H" in fmt
         if "%Y" not in fmt:
-            parsed = parsed.replace(year=now.year)
+            parsed = _with_year(parsed, now.year)
             if parsed.replace(tzinfo=tz) < now - timedelta(days=30):
-                parsed = parsed.replace(year=now.year + 1)
+                parsed = _with_year(parsed, now.year + 1)
         parsed = parsed.replace(tzinfo=tz)
         if not has_time:
-            parsed = datetime.combine(parsed.date(), time(hour=12), tzinfo=tz)
+            moment = time(hour=23, minute=59) if end_of_day else time(hour=12)
+            parsed = datetime.combine(parsed.date(), moment, tzinfo=tz)
+        if parsed < now - timedelta(hours=1):
+            return None
         return parsed.astimezone(UTC)
     return None
+
+
+def _with_year(parsed: datetime, year: int) -> datetime:
+    """Подставляет год; для 29.02 перескакивает на ближайший високосный."""
+    while True:
+        try:
+            return parsed.replace(year=year)
+        except ValueError:
+            year += 1
 
 
 def format_datetime(value: Optional[datetime], tz) -> str:
@@ -168,7 +194,7 @@ class Participant:
     def mention(self) -> str:
         if self.username:
             return f"@{self.username}"
-        return f'<a href="tg://user?id={self.user_id}">{self.display_name}</a>'
+        return f'<a href="tg://user?id={self.user_id}">{escape(self.display_name)}</a>'
 
 
 @dataclass

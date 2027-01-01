@@ -70,7 +70,8 @@ class ReminderService:
         sent = await self.delivery.notify_many(
             [p.user_id for p in participants], message
         )
-        await self.repo.mark_reminder(game.id, kind)
+        if sent:
+            await self.repo.mark_reminder(game.id, kind)
         logger.info("Напоминание о пожеланиях, игра %s: %s", game.id, sent)
 
     async def _deadline_tick(self, game: Game, now) -> None:
@@ -86,11 +87,12 @@ class ReminderService:
             if count >= MIN_PARTICIPANTS
             else T.REMIND_DEADLINE_FEW
         )
-        await self.delivery.notify(
+        delivered = await self.delivery.notify(
             game.created_by,
             template.format(title=T.e(game.title), count=count),
         )
-        await self.repo.mark_reminder(game.id, kind)
+        if delivered:
+            await self.repo.mark_reminder(game.id, kind)
         logger.info("Дедлайн регистрации игры %s: %s участников", game.id, count)
 
     async def _event_tick(self, game: Game, now) -> None:
@@ -116,16 +118,17 @@ class ReminderService:
             title=T.e(game.title), when=format_datetime(game.event_at, self.tz)
         )
         sent = await self.delivery.notify_many(user_ids, message)
-        await self.repo.mark_reminder(game.id, kind)
+        if sent:
+            await self.repo.mark_reminder(game.id, kind)
         logger.info("Напоминание %s, игра %s: %s", kind, game.id, sent)
 
 
 async def reminder_loop(service: ReminderService, interval: int) -> None:
     while True:
-        await asyncio.sleep(interval)
         try:
             await service.tick()
         except asyncio.CancelledError:
             raise
         except Exception:  # noqa: BLE001
             logger.exception("Тик напоминаний упал")
+        await asyncio.sleep(interval)

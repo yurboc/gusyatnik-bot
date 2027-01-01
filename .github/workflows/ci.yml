@@ -19,8 +19,8 @@ jobs:
       - name: Установка зависимостей
         run: pip install -r requirements.txt -r requirements-dev.txt
       - name: Форматирование
-        run: black --check src tests
+        run: black --check src tests deploy tools
       - name: Линтер
-        run: flake8 src tests
+        run: flake8 src tests deploy tools
       - name: Тесты
         run: pytest -q

@@ -33,3 +33,6 @@ docs/*.finalize.json
 docs/*.finalize-summary.json
 docs/*.delivery.json
 docs/*.browser-check.json
+
+# аудит не публикуем на Pages
+docs/audit/

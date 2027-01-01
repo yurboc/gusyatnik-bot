@@ -6,7 +6,6 @@
 """
 
 import json
-import os
 import sys
 import urllib.error
 import urllib.request
@@ -18,8 +17,7 @@ ENV = BASE / ".env"
 NAME = "Гусятник"
 
 SHORT = (
-    "Тайный Санта для турклуба: честная жеребьёвка, пожелания "
-    "и анонимные записки."
+    "Тайный Санта для турклуба: честная жеребьёвка, пожелания " "и анонимные записки."
 )
 
 DESCRIPTION = (

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Optional
+from typing import List, Optional, Tuple
 
 from aiogram.types import Message
 
@@ -33,31 +33,73 @@ def game_details(game: Game, tz) -> str:
     return "".join(parts)
 
 
+def split_game_arg(args: str) -> Tuple[Optional[int], str]:
+    """Разбирает аргументы команды: номер игры — только как «#N».
+
+    Всё остальное считается полезной нагрузкой команды, чтобы user_id
+    и прочие числа не принимались за id игры.
+    """
+    raw = (args or "").strip()
+    if raw.startswith("#"):
+        head, _, rest = raw[1:].partition(" ")
+        if head.isdigit():
+            return int(head), rest.strip()
+    return None, raw
+
+
 async def resolve_game(
     message: Message,
     repo: GameRepository,
     settings: Settings,
-    explicit_id: Optional[str] = None,
+    explicit_id: Optional[int] = None,
+    allow_inactive: bool = False,
 ) -> Optional[Game]:
-    """Игра, с которой работает админ: по id, по чату или последняя своя."""
+    """Игра для админ-команды.
+
+    - `#N` — конкретная игра (нужны права организатора);
+    - в группе — только активная игра этого чата;
+    - в личке — единственная активная игра организатора; если активных нет
+      и `allow_inactive`, берётся последняя (для /close, /purge и т. п.).
+    """
     user_id = message.from_user.id if message.from_user else 0
-    explicit_id = (explicit_id or "").strip()
-    if explicit_id:
-        if not explicit_id.isdigit():
-            return None
-        game = await repo.get_game(int(explicit_id))
+    if explicit_id is not None:
+        game = await repo.get_game(explicit_id)
         if game is None or not is_admin(game, user_id, settings):
             return None
         return game
 
     if message.chat.type != "private":
-        game = await repo.active_game_in_chat(message.chat.id)
-        if game is not None:
-            return game
+        return await repo.active_game_in_chat(message.chat.id)
+
+    active = await repo.active_games_of_admin(user_id)
+    if len(active) == 1:
+        return active[0]
+    if not active and allow_inactive:
         return await repo.last_game_of_admin(user_id)
+    return None
 
-    return await repo.last_game_of_admin(user_id)
+
+def split_message(text: str, limit: int = 4000) -> List[str]:
+    """Режет длинный текст на части по строкам (лимит Telegram — 4096)."""
+    if len(text) <= limit:
+        return [text]
+    parts: List[str] = []
+    current = ""
+    for line in text.split("\n"):
+        if len(current) + len(line) + 1 <= limit:
+            current = f"{current}\n{line}" if current else line
+        else:
+            if current:
+                parts.append(current)
+            while len(line) > limit:
+                parts.append(line[:limit])
+                line = line[limit:]
+            current = line
+    if current:
+        parts.append(current)
+    return parts
 
 
-def dm_chat_id(message: Message) -> int:
-    return message.from_user.id if message.from_user else message.chat.id
+async def answer_long(message: Message, text: str) -> None:
+    for chunk in split_message(text):
+        await message.answer(chunk)

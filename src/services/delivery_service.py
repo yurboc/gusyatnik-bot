@@ -5,14 +5,18 @@ from __future__ import annotations
 import asyncio
 import logging
 from dataclasses import dataclass, field
-from typing import List, Optional, Sequence, Tuple
+from typing import List, Sequence, Tuple
 
 from aiogram import Bot
-from aiogram.exceptions import TelegramAPIError, TelegramRetryAfter
+from aiogram.exceptions import (
+    TelegramAPIError,
+    TelegramNetworkError,
+    TelegramRetryAfter,
+)
 
 from const import text as T
-from const.limits import MAX_TITLE
 from domain.models import Game, Participant, format_datetime
+from handlers.helpers import split_message
 
 logger = logging.getLogger(__name__)
 
@@ -67,6 +71,11 @@ class DeliveryService:
                 wait = min(exc.retry_after, 30)
                 logger.info("Лимит Telegram: жду %s с и повторяю", wait)
                 await asyncio.sleep(wait + 0.2)
+            except TelegramNetworkError as exc:
+                logger.warning(
+                    "Сетевая ошибка при выдаче задания %s: %s", giver.user_id, exc
+                )
+                await asyncio.sleep(1.0)
             except TelegramAPIError as exc:
                 logger.warning(
                     "Не доставил задание участнику %s (%s): %s",
@@ -97,12 +106,24 @@ class DeliveryService:
         return report
 
     async def notify(self, user_id: int, message: str, reply_markup=None) -> bool:
-        try:
-            await self.bot.send_message(user_id, message, reply_markup=reply_markup)
-        except TelegramAPIError as exc:
-            logger.warning("Не смог написать %s: %s", user_id, exc)
-            return False
-        return True
+        for attempt in (1, 2):
+            try:
+                chunks = split_message(message)
+                for index, chunk in enumerate(chunks):
+                    markup = reply_markup if index == len(chunks) - 1 else None
+                    await self.bot.send_message(user_id, chunk, reply_markup=markup)
+                return True
+            except TelegramRetryAfter as exc:
+                wait = min(exc.retry_after, 30)
+                logger.info("Лимит Telegram: жду %s с и повторяю", wait)
+                await asyncio.sleep(wait + 0.2)
+            except TelegramNetworkError as exc:
+                logger.warning("Сетевая ошибка при отправке %s: %s", user_id, exc)
+                await asyncio.sleep(1.0)
+            except TelegramAPIError as exc:
+                logger.warning("Не смог написать %s: %s", user_id, exc)
+                return False
+        return False
 
     async def notify_many(self, user_ids: Sequence[int], message: str) -> int:
         sent = 0
@@ -111,7 +132,3 @@ class DeliveryService:
                 sent += 1
             await asyncio.sleep(0.04)
         return sent
-
-
-def title_safe(title: Optional[str]) -> str:
-    return (title or "")[:MAX_TITLE]

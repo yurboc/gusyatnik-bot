@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import logging
+import re
 from dataclasses import dataclass
 from typing import List, Optional, Sequence, Tuple
 
@@ -22,6 +23,7 @@ from const.limits import MAX_ANON_PER_PAIR, MAX_ASK
 from db.repositories import GameRepository
 from domain.models import Game, Pair, Participant
 from services.game_service import GameService
+from handlers.helpers import answer_long
 from services.roster_service import roster_lines
 
 logger = logging.getLogger(__name__)
@@ -38,10 +40,9 @@ class PairContext:
 def split_payload(args: str) -> Tuple[Optional[int], str]:
     """'#3 текст' → (3, 'текст'); '#3' → (3, ''); 'просто текст' → (None, ...)."""
     text = (args or "").strip()
-    if text.startswith("#"):
-        head, _, rest = text[1:].partition(" ")
-        if head.isdigit():
-            return int(head), rest.strip()
+    match = re.match(r"^#(\d+)\s*(.*)$", text, flags=re.S)
+    if match:
+        return int(match.group(1)), match.group(2).strip()
     return None, text
 
 
@@ -121,12 +122,13 @@ async def members_handler(
         return
 
     participants = await repo.list_participants(game.id)
-    await message.answer(
+    await answer_long(
+        message,
         T.MEMBERS_HEADER.format(
             title=T.e(game.title),
             count=len(participants),
             list=roster_lines(participants),
-        )
+        ),
     )
 
 
@@ -140,6 +142,9 @@ async def ask_handler(
     service: GameService,
     repo: GameRepository,
 ) -> None:
+    if message.chat.type != "private":
+        await message.answer(T.WORK_ONLY_PRIVATE)
+        return
     await _anon_command(message, command, repo, as_giver=True)
 
 
@@ -150,6 +155,9 @@ async def hint_handler(
     service: GameService,
     repo: GameRepository,
 ) -> None:
+    if message.chat.type != "private":
+        await message.answer(T.WORK_ONLY_PRIVATE)
+        return
     await _anon_command(message, command, repo, as_giver=False)
 
 
@@ -196,7 +204,6 @@ async def _anon_command(
         await message.answer(T.ASK_TOO_MANY)
         return
 
-    await repo.add_message(context.game.id, context.participant.id, target.id, text)
     # Получатель должен отвечать той командой, которая ведёт обратно к отправителю:
     # если писал даритель — отвечаем через /hint, если получатель — через /ask.
     reply_cmd = "/hint" if as_giver else "/ask"
@@ -216,4 +223,7 @@ async def _anon_command(
         logger.warning("Анонимное сообщение не доставлено %s", target.user_id)
         await message.answer(T.ASK_UNDELIVERED)
         return
+    # Сообщение записываем только после успешной доставки,
+    # чтобы неудачная попытка не съедала лимит.
+    await repo.add_message(context.game.id, context.participant.id, target.id, text)
     await message.answer(T.ASK_SENT_TO_RECEIVER if as_giver else T.HINT_SENT_TO_GIVER)

@@ -72,7 +72,7 @@ async def join_by_code(
         await message.answer(T.JOIN_CLOSED.format(title=T.e(game.title)))
         return
     if result.status is JoinStatus.FULL:
-        await message.answer("В игре уже максимум участников.")
+        await message.answer(T.JOIN_FULL)
         return
     if result.status is JoinStatus.ALREADY:
         await message.answer(T.JOIN_ALREADY.format(title=T.e(game.title)))
@@ -118,11 +118,17 @@ async def begin_wishes(
     state: FSMContext,
     service: GameService,
     game: Game,
+    user_id: Optional[int] = None,
 ) -> None:
-    user = message.from_user
-    if user is None:
+    if user_id is None:
+        user = message.from_user
+        user_id = user.id if user else None
+    if user_id is None:
         return
-    participant = await service.repo.get_participant(game.id, user.id)
+    if message.chat.type != "private":
+        await message.answer(T.WORK_ONLY_PRIVATE)
+        return
+    participant = await service.repo.get_participant(game.id, user_id)
     if participant is None or not game.is_registration:
         await message.answer(T.WISHES_NEED_GAME)
         return
@@ -141,6 +147,9 @@ async def wishes_handler(
 ) -> None:
     user = message.from_user
     if user is None:
+        return
+    if message.chat.type != "private":
+        await message.answer(T.WORK_ONLY_PRIVATE)
         return
     games = [
         game
@@ -182,7 +191,7 @@ async def pick_wishes(
     if game is None or not game.is_registration:
         await query.message.answer(T.JOIN_CLOSED.format(title=T.e("игра")))
         return
-    await begin_wishes(query.message, state, service, game)
+    await begin_wishes(query.message, state, service, game, user_id=query.from_user.id)
 
 
 @router.message(Wishes.wishes, dialog_input)
@@ -192,9 +201,15 @@ async def wishes_input(
     service: GameService,
     settings: Settings,
 ) -> None:
-    raw = (message.text or "").strip()
+    if message.text is None:
+        await message.answer(T.TEXT_ONLY)
+        return
+    raw = message.text.strip()
     if raw.lower() in {"/skip", "пропустить", "-"}:
-        wishes: Optional[str] = None
+        data = await state.get_data()
+        pid = data.get("participant_id")
+        existing = await service.repo.get_participant_by_id(int(pid)) if pid else None
+        wishes: Optional[str] = existing.wishes if existing else None
     elif len(raw) > MAX_WISHES:
         await message.answer(T.WISHES_TOO_LONG.format(limit=MAX_WISHES))
         return
@@ -213,9 +228,15 @@ async def about_input(
     service: GameService,
     settings: Settings,
 ) -> None:
-    raw = (message.text or "").strip()
+    if message.text is None:
+        await message.answer(T.TEXT_ONLY)
+        return
+    raw = message.text.strip()
     if raw.lower() in {"/skip", "пропустить", "-"}:
-        about: Optional[str] = None
+        data = await state.get_data()
+        pid = data.get("participant_id")
+        existing = await service.repo.get_participant_by_id(int(pid)) if pid else None
+        about: Optional[str] = existing.about if existing else None
     elif len(raw) > MAX_ABOUT:
         await message.answer(T.WISHES_TOO_LONG.format(limit=MAX_ABOUT))
         return
@@ -246,6 +267,7 @@ async def about_input(
 @router.message(Command("leave"))
 async def leave_handler(
     message: Message,
+    command: CommandObject,
     service: GameService,
     roster: RosterService,
     settings: Settings,
@@ -253,12 +275,29 @@ async def leave_handler(
     user = message.from_user
     if user is None:
         return
-    games = await service.repo.list_games_for_user(user.id)
+    games = [
+        game
+        for game in await service.repo.list_games_for_user(user.id)
+        if game.is_registration
+    ]
     if not games:
-        await message.answer(T.LEAVE_NO_GAME)
+        await message.answer(T.LEAVE_TOO_LATE)
         return
-    for game in games:
-        if game.is_registration and await service.leave(game, user.id):
+    raw = (command.args or "").strip().lstrip("#")
+    if raw.isdigit():
+        chosen = next((game for game in games if game.id == int(raw)), None)
+        if chosen is None:
+            await message.answer(T.GAME_NOT_IN_LIST.format(game_id=raw))
+            return
+        games_to_check = [chosen]
+    elif len(games) == 1:
+        games_to_check = games
+    else:
+        items = "\n".join(f"{game.id}. {T.e(game.title)}" for game in games)
+        await message.answer(T.LEAVE_CHOOSE.format(items=items))
+        return
+    for game in games_to_check:
+        if await service.leave(game, user.id):
             await message.answer(T.LEFT_GAME.format(title=T.e(game.title)))
             await roster.announce(
                 game.id,

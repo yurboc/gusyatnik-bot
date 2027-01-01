@@ -42,12 +42,17 @@ PARTICIPANT_COMMANDS = [
 ORGANIZER_COMMANDS = [
     BotCommand(command="newgame", description="Создать игру (чат или личка)"),
     BotCommand(command="exclude", description="Запретить обмен между двумя"),
+    BotCommand(command="unexclude", description="Снять запрет"),
     BotCommand(command="exclusions", description="Список запретов"),
     BotCommand(command="draw", description="Провести жеребьёвку"),
     BotCommand(command="pairs", description="Распределение (с подтверждением)"),
+    BotCommand(command="resetdraw", description="Отменить жеребьёвку"),
+    BotCommand(command="add", description="Добавить участника"),
+    BotCommand(command="kick", description="Убрать участника"),
     BotCommand(command="publish", description="Опубликовать итоги"),
     BotCommand(command="close", description="Завершить игру"),
     BotCommand(command="cancelgame", description="Отменить игру"),
+    BotCommand(command="purge", description="Удалить завершённую игру"),
 ]
 
 PRIVATE_MENU = PARTICIPANT_COMMANDS + ORGANIZER_COMMANDS

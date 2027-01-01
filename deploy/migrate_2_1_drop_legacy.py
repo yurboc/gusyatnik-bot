@@ -14,6 +14,7 @@
 from __future__ import annotations
 
 import sqlite3
+import subprocess
 import sys
 from pathlib import Path
 
@@ -39,9 +40,25 @@ def columns(conn: sqlite3.Connection, table: str) -> set[str]:
     return {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}
 
 
+def bot_running() -> bool:
+    try:
+        result = subprocess.run(
+            ["systemctl", "--user", "is-active", "gusyatnik-bot"],
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return result.stdout.strip() == "active"
+
+
 def main() -> int:
     if not DB.exists():
         print(f"нет базы: {DB}")
+        return 1
+    if bot_running() and "--force" not in sys.argv:
+        print("бот запущен — останови его или передай --force")
         return 1
 
     conn = sqlite3.connect(DB)

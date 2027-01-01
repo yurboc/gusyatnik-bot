@@ -195,6 +195,27 @@ async def test_end_to_end(app):
 
     assert "draw" in {command.command for command in GROUP_MENU}
 
+    # 2e. Ручное управление составом: user_id не путается с номером игры
+    await send(1, group_id, "/add 555 Петя", "supergroup")
+    assert await repo.count_participants(game.id) == 4
+    assert (await repo.get_participant(game.id, 555)).display_name == "Петя"
+
+    await send(1, group_id, "/kick 555", "supergroup")
+    assert await repo.count_participants(game.id) == 3
+
+    await send(1, group_id, "/exclude 101 102", "supergroup")
+    assert (
+        "запрет" in bot.session.texts(group_id)[-1].lower()
+        or len(await repo.list_exclusions(game.id)) == 1
+    )
+    assert len(await repo.list_exclusions(game.id)) == 1
+    await send(1, group_id, "/unexclude 101 102", "supergroup")
+    assert await repo.list_exclusions(game.id) == []
+
+    # 2f. /ask в общем чате отклоняется: анонимность не теряется
+    await send(101, group_id, "/ask Привет", "supergroup")
+    assert "только в личке" in bot.session.texts(group_id)[-1]
+
     # 3. Пожелания
     await send(101, 101, "/wishes")
     await send(101, 101, "Термос и носки")
@@ -279,11 +300,11 @@ async def test_end_to_end(app):
         )
     assert await repo.count_participants(dm_game.id) == 3
 
-    await send(1, 1, f"/draw {dm_game.id}")
+    await send(1, 1, f"/draw #{dm_game.id}")
     assert (await repo.get_game(dm_game.id)).is_drawn
 
     # 10. Публикация итогов уходит организатору, а не в чат с id 0
-    await send(1, 1, f"/publish {dm_game.id}")
+    await send(1, 1, f"/publish #{dm_game.id}")
     update_id += 1
     await dispatcher.feed_update(
         bot, make_callback(update_id, 1, 1, f"confirm:publish:{dm_game.id}")

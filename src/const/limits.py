@@ -1,6 +1,7 @@
 """Ограничения и константы домена."""
 
 MAX_TITLE = 80
+MAX_BUDGET = 40
 MAX_WISHES = 500
 MAX_ABOUT = 200
 MAX_ASK = 400

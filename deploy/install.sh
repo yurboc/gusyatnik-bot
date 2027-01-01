@@ -52,6 +52,8 @@ if [[ "$MODE" == "user" ]]; then
   echo "== Логи:  journalctl --user -u $SERVICE_NAME -f"
 else
   chown -R "$RUN_USER":"$RUN_USER" "$APP_DIR/data"
+  chown "$RUN_USER":"$RUN_USER" "$APP_DIR/.env" 2>/dev/null || true
+  chown -R "$RUN_USER":"$RUN_USER" "$APP_DIR/venv" 2>/dev/null || true
   chmod 644 "$UNIT_PATH"
   systemctl daemon-reload
   systemctl enable --now "$SERVICE_NAME"

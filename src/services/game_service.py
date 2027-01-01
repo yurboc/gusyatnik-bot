@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import List, Optional, Sequence, Tuple
+from typing import List, Optional, Tuple
 
 from const.limits import MAX_PARTICIPANTS, MIN_PARTICIPANTS, STATUS_REGISTRATION
 from db.database import Database
@@ -102,14 +102,16 @@ class GameService:
         if game.reg_deadline and game.reg_deadline < utcnow():
             return JoinResult(JoinStatus.CLOSED, game=game)
 
-        participant, created = await self.repo.add_participant(
-            game.id, user_id, display_name, username
+        status = await self.repo.join_atomic(
+            game.id, user_id, display_name, username, MAX_PARTICIPANTS
         )
         count = await self.repo.count_participants(game.id)
-        if created and count > MAX_PARTICIPANTS:
-            await self.repo.remove_participant(participant.id)
-            return JoinResult(JoinStatus.FULL, game=game, count=count - 1)
-        if not created:
+        if status == "closed":
+            return JoinResult(JoinStatus.CLOSED, game=game)
+        if status == "full":
+            return JoinResult(JoinStatus.FULL, game=game, count=count)
+        participant = await self.repo.get_participant(game.id, user_id)
+        if status == "already":
             await self.repo.touch_participant(game.id, user_id, display_name, username)
             return JoinResult(
                 JoinStatus.ALREADY, game=game, participant=participant, count=count
@@ -122,11 +124,7 @@ class GameService:
     async def leave(self, game: Game, user_id: int) -> bool:
         if not game.is_registration:
             return False
-        participant = await self.repo.get_participant(game.id, user_id)
-        if participant is None:
-            return False
-        await self.repo.remove_participant(participant.id)
-        return True
+        return await self.repo.leave_atomic(game.id, user_id)
 
     async def draw(self, game_id: int, seed: Optional[str] = None) -> DrawResult:
         game = await self.repo.get_game(game_id)
@@ -138,17 +136,13 @@ class GameService:
         participants = await self.repo.list_participants(game_id)
         if len(participants) < MIN_PARTICIPANTS:
             raise NotEnoughParticipants(len(participants))
-
         by_id = {p.id: p for p in participants}
-        exclusions = await self.repo.list_exclusions(game_id)
-        rng = make_rng(seed)
-        pairs = draw_pairs(
-            [p.id for p in participants], exclusions, rng=rng, attempts=300
-        )
 
-        await self.repo.save_pairs(
-            game_id, pairs, seed=seed, require_status=STATUS_REGISTRATION
-        )
+        def compute(ids, exclusions):
+            rng = make_rng(seed)
+            return draw_pairs(ids, exclusions, rng=rng, attempts=300)
+
+        pairs = await self.repo.draw_atomic(game_id, compute, STATUS_REGISTRATION)
         await self.repo.record_event("draw_done", game_id)
         logger.info("Жеребьёвка игры %s: %s пар", game_id, len(pairs))
         return DrawResult(
@@ -158,12 +152,6 @@ class GameService:
 
     async def reset_draw(self, game_id: int) -> None:
         await self.repo.clear_pairs(game_id)
-
-    async def next_pairs_preview(self, game_id: int) -> Sequence[Tuple[int, int]]:
-        """Только для тестов/диагностики: рассчитать пары, не записывая в БД."""
-        participants = await self.repo.list_participants(game_id)
-        exclusions = await self.repo.list_exclusions(game_id)
-        return draw_pairs([p.id for p in participants], exclusions)
 
     async def unsolvable_report(self, game_id: int) -> List[str]:
         """Человеческие имена участников без допустимых получателей."""
@@ -175,11 +163,3 @@ class GameService:
             by_id = {p.id: p for p in participants}
             return [by_id[pid].display_name for pid in exc.blocked if pid in by_id]
         return []
-
-
-def describe_draw_error(error: DrawError) -> str:
-    if isinstance(error, NotEnoughParticipants):
-        return "мало участников"
-    if isinstance(error, UnsolvableDraw):
-        return "неразрешимые запреты"
-    return str(error)

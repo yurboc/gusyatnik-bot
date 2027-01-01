@@ -63,13 +63,17 @@ def load_settings(require_token: bool = True) -> Settings:
     except ValueError as exc:
         raise ConfigError("REMINDER_TICK_SECONDS должен быть числом") from exc
 
+    level = os.getenv("LOG_LEVEL", "INFO").strip().upper()
+    if level not in {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}:
+        level = "INFO"
+
     return Settings(
         bot_token=token,
         admin_ids=_parse_admin_ids(os.getenv("ADMIN_IDS", "")),
         db_path=db_path,
-        log_level=os.getenv("LOG_LEVEL", "INFO").strip().upper(),
+        log_level=level,
         timezone=timezone,
-        reminders_enabled=os.getenv("REMINDERS_ENABLED", "1").strip()
-        not in {"0", "false", "no"},
-        reminder_tick_seconds=max(30, tick),
+        reminders_enabled=os.getenv("REMINDERS_ENABLED", "1").strip().lower()
+        not in {"0", "false", "no", "off", "нет"},
+        reminder_tick_seconds=min(900, max(30, tick)),
     )

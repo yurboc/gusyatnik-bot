@@ -147,7 +147,8 @@ def main() -> None:
 <main>
   <h1>История версий</h1>
   <p>Формат — Keep a Changelog, версии — SemVer. Источник:
-  <a href="https://github.com/yurboc/gusyatnik-bot/blob/main/CHANGELOG.md">CHANGELOG.md</a>.</p>
+  <a href="https://github.com/yurboc/gusyatnik-bot/blob/main/
+  CHANGELOG.md">CHANGELOG.md</a>.</p>
 {body}
   <footer>
     <a href="./">← На главную</a> · Гусятник {version}
