@@ -30,7 +30,13 @@ from domain.draw import (
     UnsolvableDraw,
 )
 from domain.models import parse_user_datetime, utcnow
-from handlers.helpers import game_details, is_admin, resolve_game, split_game_arg
+from handlers.helpers import (
+    dialog_reply_markup,
+    game_details,
+    is_admin,
+    resolve_game,
+    split_game_arg,
+)
 from handlers.registration import dialog_input
 from keyboards.inline import confirm_keyboard, invite_keyboard
 from services.delivery_service import DeliveryService
@@ -100,7 +106,7 @@ async def newgame_handler(
         chat_id = message.chat.id
     await state.set_state(NewGame.title)
     await state.update_data(chat_id=chat_id)
-    await message.answer(T.ASK_TITLE)
+    await message.answer(T.ASK_TITLE, reply_markup=dialog_reply_markup(message))
 
 
 @router.message(NewGame.title, dialog_input)
@@ -109,11 +115,11 @@ async def newgame_title(message: Message, state: FSMContext) -> None:
     if title.lower().startswith("/skip"):
         title = "Гусятник"
     if not title or len(title) > MAX_TITLE:
-        await message.answer(T.BAD_TITLE)
+        await message.answer(T.BAD_TITLE, reply_markup=dialog_reply_markup(message))
         return
     await state.update_data(title=title)
     await state.set_state(NewGame.budget)
-    await message.answer(T.ASK_BUDGET)
+    await message.answer(T.ASK_BUDGET, reply_markup=dialog_reply_markup(message))
 
 
 @router.message(NewGame.budget, dialog_input)
@@ -125,11 +131,14 @@ async def newgame_budget(message: Message, state: FSMContext) -> None:
     else:
         budget = raw.replace("₽", "").replace("руб", "").strip() or None
         if budget and len(budget) > MAX_BUDGET:
-            await message.answer(T.BAD_BUDGET.format(limit=MAX_BUDGET))
+            await message.answer(
+                T.BAD_BUDGET.format(limit=MAX_BUDGET),
+                reply_markup=dialog_reply_markup(message),
+            )
             return
     await state.update_data(budget=budget)
     await state.set_state(NewGame.event_at)
-    await message.answer(T.ASK_EVENT_AT)
+    await message.answer(T.ASK_EVENT_AT, reply_markup=dialog_reply_markup(message))
 
 
 @router.message(NewGame.event_at, dialog_input)
@@ -141,14 +150,19 @@ async def newgame_event_at(
     if not raw.lower().startswith("/skip") and raw not in {"-", "—", "нет"}:
         event_at = parse_user_datetime(raw, settings.timezone)
         if event_at is None:
-            await message.answer(T.BAD_DATETIME)
+            await message.answer(
+                T.BAD_DATETIME, reply_markup=dialog_reply_markup(message)
+            )
             return
     await state.update_data(event_at=event_at.isoformat() if event_at else None)
     await state.set_state(NewGame.reg_deadline)
     await message.answer(
-        T.ASK_REG_DEADLINE_GROUP
-        if message.chat.type != "private"
-        else T.ASK_REG_DEADLINE
+        (
+            T.ASK_REG_DEADLINE_GROUP
+            if message.chat.type != "private"
+            else T.ASK_REG_DEADLINE
+        ),
+        reply_markup=dialog_reply_markup(message),
     )
 
 
@@ -164,7 +178,9 @@ async def newgame_reg_deadline(
     if not raw.lower().startswith("/skip") and raw not in {"-", "—", "нет"}:
         reg_deadline = parse_user_datetime(raw, settings.timezone, end_of_day=True)
         if reg_deadline is None:
-            await message.answer(T.BAD_DATETIME)
+            await message.answer(
+                T.BAD_DATETIME, reply_markup=dialog_reply_markup(message)
+            )
             return
 
     data = await state.get_data()
@@ -173,7 +189,9 @@ async def newgame_reg_deadline(
         from datetime import datetime as _dt
 
         if reg_deadline > _dt.fromisoformat(event_raw):
-            await message.answer(T.BAD_DEADLINE_ORDER)
+            await message.answer(
+                T.BAD_DEADLINE_ORDER, reply_markup=dialog_reply_markup(message)
+            )
             return
     await state.clear()
     event_at = data.get("event_at")

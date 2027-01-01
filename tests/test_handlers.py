@@ -150,6 +150,15 @@ async def test_end_to_end(app):
 
     # 1. Создание игры в чате клуба
     await send(1, group_id, "/newgame", "supergroup", "Организатор")
+    prompts = [
+        call
+        for call in bot.session.calls
+        if isinstance(call, SendMessage)
+        and call.chat_id == group_id
+        and call.reply_markup is not None
+    ]
+    assert prompts, "в группе вопросы диалога должны идти с ForceReply"
+    assert prompts[-1].reply_markup.selective is True
     await send(1, group_id, "Гусятник на Майские", "supergroup")
     await send(1, group_id, "1500", "supergroup")
     await send(1, group_id, "31.12 18:00", "supergroup")
@@ -274,6 +283,14 @@ async def test_end_to_end(app):
 
     # 9. Игра из лички: приглашение отдаётся организатору, в чат бот не пишет
     await send(1, 1, "/newgame")
+    dm_title_prompt = [
+        call
+        for call in bot.session.calls
+        if isinstance(call, SendMessage)
+        and call.chat_id == 1
+        and "Как назовём" in (call.text or "")
+    ]
+    assert dm_title_prompt and dm_title_prompt[-1].reply_markup is None
     await send(1, 1, "Личный гусятник")
     await send(1, 1, "-")
     await send(1, 1, "-")

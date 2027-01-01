@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import List, Optional, Tuple
 
-from aiogram.types import Message
+from aiogram.types import ForceReply, Message
 
 from config import Settings
 from const import text as T
@@ -103,3 +103,15 @@ def split_message(text: str, limit: int = 4000) -> List[str]:
 async def answer_long(message: Message, text: str) -> None:
     for chunk in split_message(text):
         await message.answer(chunk)
+
+
+def dialog_reply_markup(message: Message) -> Optional[ForceReply]:
+    """В группе просим отвечать именно на сообщение бота (ForceReply).
+
+    При privacy mode обычный текст в группе бот не видит, а ответ на своё
+    сообщение Telegram доставляет даже без права читать все сообщения.
+    selective=True — клавиатуру видит только тот, кто вызвал команду.
+    """
+    if message.chat.type == "private":
+        return None
+    return ForceReply(selective=True, input_field_placeholder="Ответ боту")
