@@ -126,3 +126,21 @@ async def test_participants_without_wishes(db):
     await repo.update_profile(a.id, wishes="термос", about="горы")
     missing = await repo.participants_without_wishes(game.id)
     assert [p.id for p in missing] == [b.id]
+
+
+async def test_prune_fsm_states(db):
+    from datetime import datetime, timezone
+
+    await db.execute(
+        "INSERT INTO fsm_states (key, state, data, updated_at) "
+        "VALUES ('bot:1:1:1:', 'Wishes:wishes', '{}', '2020-01-01T00:00:00+00:00')"
+    )
+    await db.execute(
+        "INSERT INTO fsm_states (key, state, data, updated_at) "
+        "VALUES ('bot:1:2:2:', 'Wishes:wishes', '{}', ?)",
+        (datetime.now(timezone.utc).isoformat(),),
+    )
+    removed = await GameRepository(db).prune_fsm_states(days=30)
+    assert removed == 1
+    rows = await db.fetch_all("SELECT key FROM fsm_states")
+    assert [row["key"] for row in rows] == ["bot:1:2:2:"]

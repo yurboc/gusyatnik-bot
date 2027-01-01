@@ -14,7 +14,7 @@ from domain.draw import (
     DrawAlreadyDone,
     DrawError,
     NotEnoughParticipants,
-    UnsolvableDraw,
+    blocked_participants,
     draw_pairs,
 )
 from domain.models import (
@@ -154,12 +154,10 @@ class GameService:
         await self.repo.clear_pairs(game_id)
 
     async def unsolvable_report(self, game_id: int) -> List[str]:
-        """Человеческие имена участников без допустимых получателей."""
+        """Имена участников, которых ограничивают запреты (детерминированно)."""
         participants = await self.repo.list_participants(game_id)
         exclusions = await self.repo.list_exclusions(game_id)
-        try:
-            draw_pairs([p.id for p in participants], exclusions)
-        except UnsolvableDraw as exc:
-            by_id = {p.id: p for p in participants}
-            return [by_id[pid].display_name for pid in exc.blocked if pid in by_id]
-        return []
+        ids = [p.id for p in participants]
+        by_id = {p.id: p for p in participants}
+        blocked = blocked_participants(ids, exclusions)
+        return [by_id[pid].display_name for pid in blocked if pid in by_id]

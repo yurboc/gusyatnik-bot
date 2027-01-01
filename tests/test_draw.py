@@ -8,6 +8,7 @@ from domain.draw import (
     DrawError,
     NotEnoughParticipants,
     UnsolvableDraw,
+    blocked_participants,
     build_edges,
     draw_pairs,
     validate_pairs,
@@ -113,3 +114,43 @@ def test_build_edges_symmetry():
     assert 2 not in edges[1]
     assert 1 not in edges[2]
     assert 1 not in edges[1]
+
+
+def test_matching_path_finds_solution_with_attempts_zero():
+    # 1↔2 и 3↔4 запрещены: допустимо только 1,2 → 3,4 и 3,4 → 1,2.
+    ids = [1, 2, 3, 4]
+    exclusions = [(1, 2), (3, 4)]
+    pairs = draw_pairs(ids, exclusions, rng=random.Random(1), attempts=0)
+    check_properties(pairs, ids, exclusions)
+    assert {frozenset(pair) for pair in pairs} == {
+        frozenset((1, 3)),
+        frozenset((2, 4)),
+    }
+
+
+def test_matching_path_on_two_groups():
+    ids = list(range(1, 7))
+    exclusions = [(1, 2), (3, 4), (5, 6)]
+    pairs = draw_pairs(ids, exclusions, rng=random.Random(7), attempts=0)
+    check_properties(pairs, ids, exclusions)
+    assert len(pairs) == 6
+
+
+def test_blocked_participants_deterministic():
+    ids = [1, 2, 3, 4]
+    exclusions = [(1, 2), (1, 3), (1, 4)]
+    blocked = blocked_participants(ids, exclusions)
+    assert blocked == [1]
+    assert blocked_participants(ids, exclusions) == blocked
+
+
+def test_large_group_matching_is_fast(capsys=None):
+    import time
+
+    ids = list(range(200))
+    exclusions = [(i, i + 1) for i in range(0, 198, 2)]
+    start = time.monotonic()
+    pairs = draw_pairs(ids, exclusions, rng=random.Random(42), attempts=0)
+    elapsed = time.monotonic() - start
+    check_properties(pairs, ids, exclusions)
+    assert elapsed < 10.0, f"жеребьёвка 200 участников заняла {elapsed:.1f} с"

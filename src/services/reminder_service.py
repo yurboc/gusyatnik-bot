@@ -33,6 +33,7 @@ class ReminderService:
         self.repo = repo
         self.delivery = delivery
         self.tz = tz
+        self._last_prune = None
 
     @staticmethod
     def _in_window(
@@ -45,6 +46,14 @@ class ReminderService:
 
     async def tick(self) -> None:
         now = utcnow()
+        if self._last_prune is None or (now - self._last_prune) >= timedelta(days=1):
+            try:
+                removed = await self.repo.prune_fsm_states(days=30)
+                self._last_prune = now
+                if removed:
+                    logger.info("Удалено брошенных диалогов FSM: %s", removed)
+            except Exception:  # noqa: BLE001 - чистка не должна ронять тик
+                logger.exception("Не удалось почистить fsm_states")
         for game in await self.repo.list_games_by_status(
             STATUS_REGISTRATION, STATUS_DRAWN
         ):

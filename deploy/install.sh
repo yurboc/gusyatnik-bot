@@ -25,8 +25,9 @@ fi
 
 echo "== Каталог: $APP_DIR (пользователь $RUN_USER, режим: $MODE)"
 
+PYTHON_BIN="${PYTHON_BIN:-$(command -v python3.12 || command -v python3.11 || command -v python3)}"
 if [[ ! -d "$APP_DIR/venv" ]]; then
-  python3 -m venv "$APP_DIR/venv"
+  "$PYTHON_BIN" -m venv "$APP_DIR/venv"
 fi
 "$APP_DIR/venv/bin/pip" install --quiet --upgrade pip
 "$APP_DIR/venv/bin/pip" install --quiet -r "$APP_DIR/requirements.txt"

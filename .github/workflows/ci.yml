@@ -8,13 +8,18 @@ on:
 
 jobs:
   test:
-    # 3.9 нет в toolcache ubuntu-24.04 (ubuntu-latest), поэтому фиксируем 22.04.
+    # ubuntu-latest (24.04) не имеет нужных версий Python в toolcache.
     runs-on: ubuntu-22.04
+    strategy:
+      fail-fast: false
+      # aiogram 3.34 требует Python >=3.11, поэтому 3.9 из матрицы убран.
+      matrix:
+        python-version: ["3.11", "3.12"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.9"
+          python-version: ${{ matrix.python-version }}
           cache: pip
       - name: Установка зависимостей
         run: pip install -r requirements.txt -r requirements-dev.txt

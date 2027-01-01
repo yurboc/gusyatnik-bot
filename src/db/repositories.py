@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sqlite3
+from datetime import timedelta
 
 from typing import List, Optional, Sequence, Tuple
 
@@ -499,6 +500,13 @@ class GameRepository:
             "failed": await self.sum_events("delivery_failed"),
             "joined": await self.sum_events("participant_joined"),
         }
+
+    async def prune_fsm_states(self, days: int = 30) -> int:
+        """Удаляет брошенные диалоги FSM старше N дней."""
+        cutoff = to_iso(utcnow() - timedelta(days=days))
+        return await self.db.execute(
+            "DELETE FROM fsm_states WHERE updated_at < ?", (cutoff,)
+        )
 
     # --- напоминания ---
     async def reminder_sent(self, game_id: int, kind: str) -> bool:

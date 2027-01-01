@@ -5,14 +5,16 @@
     * никто не дарит сам себе;
     * запрещённые пары (exclusions) не дают друг другу.
 
-Стратегия: до `attempts` случайных перестановок с проверкой (равномерно
-среди допустимых), затем рандомизированный поиск гамильтонова цикла.
+Стратегия: сначала до `attempts` случайных перестановок (равномерно среди
+допустимых), затем — точный поиск совершенного паросочетания в двудольном
+графе «даритель → получатель» (алгоритм Куна). Он гарантированно находит
+перестановку, если она существует, и честно сообщает, кого именно
+ограничивают запреты.
 """
 
 from __future__ import annotations
 
 import random
-from collections import Counter
 from typing import Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
 from const.limits import MAX_PARTICIPANTS, MIN_PARTICIPANTS
@@ -88,46 +90,43 @@ def validate_pairs(
             raise DrawError(f"запрещённая пара {giver} → {receiver}")
 
 
-def _find_cycle(
-    ids: List[int],
-    edges: Dict[int, Set[int]],
-    rng: random.Random,
-    max_steps: int,
-) -> Optional[List[int]]:
-    """Ищет гамильтонов цикл в графе допустимых подарков (рандомизированно)."""
-    start = ids[0]
-    order_pos = {node: pos for pos, node in enumerate(ids)}
-    path = [start]
-    used = {start}
-    steps = 0
+def _maximum_matching(
+    ids: List[int], edges: Dict[int, Sequence[int]]
+) -> Tuple[Dict[int, int], List[int]]:
+    """Максимальное паросочетание (алгоритм Куна).
 
-    def dfs() -> bool:
-        nonlocal steps
-        steps += 1
-        if steps > max_steps:
-            return False
-        current = path[-1]
-        if len(path) == len(ids):
-            return start in edges[current]
-        candidates = [n for n in edges[current] if n not in used]
-        # Сначала те, у кого меньше свободных вариантов — так поиск не тонет.
-        rng.shuffle(candidates)
-        candidates.sort(key=lambda node: len(edges[node] - used))
-        for node in candidates:
-            if node == start:
+    Возвращает словарь «получатель → даритель» и список дарителей без пары.
+    """
+    match_right: Dict[int, int] = {}
+    unmatched: List[int] = []
+
+    def augment(giver: int, seen: Set[int]) -> bool:
+        for receiver in edges[giver]:
+            if receiver in seen:
                 continue
-            path.append(node)
-            used.add(node)
-            if dfs():
+            seen.add(receiver)
+            owner = match_right.get(receiver)
+            if owner is None or augment(owner, seen):
+                match_right[receiver] = giver
                 return True
-            path.pop()
-            used.discard(node)
         return False
 
-    del order_pos
-    if not dfs():
-        return None
-    return list(path)
+    for giver in ids:
+        if not augment(giver, set()):
+            unmatched.append(giver)
+    return match_right, unmatched
+
+
+def blocked_participants(
+    ids: Iterable[int], exclusions: Iterable[Iterable[int]] = ()
+) -> List[int]:
+    """Кого именно ограничивают запреты: без вариантов или без пары в мэтчинге."""
+    ids = list(ids)
+    banned = normalize_exclusions(exclusions)
+    edges = build_edges(ids, banned)
+    no_options = sorted(node for node in ids if not edges[node])
+    _, unmatched = _maximum_matching(ids, edges)
+    return sorted(set(no_options) | set(unmatched))
 
 
 def draw_pairs(
@@ -135,7 +134,6 @@ def draw_pairs(
     exclusions: Iterable[Iterable[int]] = (),
     rng: Optional[random.Random] = None,
     attempts: int = 300,
-    max_steps: int = 100_000,
 ) -> List[Tuple[int, int]]:
     """Возвращает список пар (даритель, получатель) или бросает DrawError."""
     ids = list(ids)
@@ -150,18 +148,7 @@ def draw_pairs(
     banned = normalize_exclusions(exclusions)
     edges = build_edges(ids, banned)
 
-    out_degree = Counter({node: len(edges[node]) for node in ids})
-    in_degree = Counter()
-    for node in ids:
-        for receiver in edges[node]:
-            in_degree[receiver] += 1
-
-    blocked = sorted(
-        {node for node in ids if out_degree[node] == 0 or in_degree[node] == 0}
-    )
-    if blocked:
-        raise UnsolvableDraw(blocked)
-
+    # Быстрый путь: случайные перестановки дают равномерный выбор.
     for _ in range(attempts):
         receivers = list(ids)
         rng.shuffle(receivers)
@@ -170,12 +157,18 @@ def draw_pairs(
             validate_pairs(pairs, ids, banned)
             return pairs
 
-    cycle = _find_cycle(ids, edges, rng, max_steps)
-    if cycle is None:
-        # Диагностика: у кого меньше всего вариантов.
-        tight = sorted(ids, key=lambda node: out_degree[node])[:5]
-        raise UnsolvableDraw(tight, "допустимой перестановки не существует")
+    # Точный путь: совершенное паросочетание найдётся, если оно существует.
+    shuffled_edges = {giver: sorted(edges[giver]) for giver in ids}
+    for giver in ids:
+        rng.shuffle(shuffled_edges[giver])
+    match_right, unmatched = _maximum_matching(ids, shuffled_edges)
+    if unmatched:
+        blocked = blocked_participants(ids, banned)
+        raise UnsolvableDraw(
+            blocked or sorted(unmatched),
+            "допустимой перестановки не существует",
+        )
 
-    pairs = [(cycle[i], cycle[(i + 1) % len(cycle)]) for i in range(len(cycle))]
+    pairs = sorted((giver, receiver) for receiver, giver in match_right.items())
     validate_pairs(pairs, ids, banned)
     return pairs
