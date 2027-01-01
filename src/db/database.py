@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import AsyncIterator, Optional
@@ -23,7 +24,12 @@ class Database:
     async def connect(self) -> None:
         if self._conn is not None:
             return
-        self.path.parent.mkdir(parents=True, exist_ok=True)
+        # Внутри пары, пожелания и переписка: доступ только владельцу.
+        if not self.path.parent.exists():
+            self.path.parent.mkdir(parents=True, mode=0o700)
+        self.path.touch(mode=0o600, exist_ok=True)
+        with contextlib.suppress(OSError):
+            self.path.chmod(0o600)
         conn = await aiosqlite.connect(self.path)
         conn.row_factory = aiosqlite.Row
         await conn.execute("PRAGMA journal_mode=WAL")

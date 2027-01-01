@@ -59,7 +59,9 @@ DATE_FORMATS = (
 )
 
 
-def parse_user_datetime(text: str, tz, end_of_day: bool = False) -> Optional[datetime]:
+def parse_user_datetime(
+    text: str, tz, end_of_day: bool = False, allow_past: bool = False
+) -> Optional[datetime]:
     """Разбирает дату из сообщения пользователя. Возвращает aware datetime в UTC.
 
     - год не указан — берём ближайший будущий (29.02 тоже работает);
@@ -92,10 +94,18 @@ def parse_user_datetime(text: str, tz, end_of_day: bool = False) -> Optional[dat
         if not has_time:
             moment = time(hour=23, minute=59) if end_of_day else time(hour=12)
             parsed = datetime.combine(parsed.date(), moment, tzinfo=tz)
-        if parsed < now - timedelta(hours=1):
+        if not allow_past and parsed < now - timedelta(hours=1):
             return None
         return parsed.astimezone(UTC)
     return None
+
+
+def is_past_date(text: str, tz) -> bool:
+    """Дата разобрана, но уже прошла (чтобы не писать «не разобрал»)."""
+    return (
+        parse_user_datetime(text, tz) is None
+        and parse_user_datetime(text, tz, allow_past=True) is not None
+    )
 
 
 def _with_year(parsed: datetime, year: int) -> datetime:

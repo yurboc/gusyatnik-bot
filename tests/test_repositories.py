@@ -15,6 +15,15 @@ async def make_game(repo):
     )
 
 
+async def add(repo, game_id, user_id, name, username=None):
+    status = await repo.join_atomic(game_id, user_id, name, username, 200)
+    return await repo.get_participant(game_id, user_id), status == "ok"
+
+
+async def save(repo, game_id, pairs):
+    await repo.draw_atomic(game_id, lambda ids, exclusions: pairs, "registration")
+
+
 async def test_create_and_fetch_game(db):
     repo = GameRepository(db)
     game = await make_game(repo)
@@ -29,8 +38,8 @@ async def test_create_and_fetch_game(db):
 async def test_join_is_idempotent(db):
     repo = GameRepository(db)
     game = await make_game(repo)
-    first, created = await repo.add_participant(game.id, 10, "Аня", "anya")
-    second, created_again = await repo.add_participant(game.id, 10, "Аня", "anya")
+    first, created = await add(repo, game.id, 10, "Аня", "anya")
+    second, created_again = await add(repo, game.id, 10, "Аня", "anya")
     assert created is True
     assert created_again is False
     assert first.id == second.id
@@ -40,7 +49,7 @@ async def test_join_is_idempotent(db):
 async def test_profile_updates(db):
     repo = GameRepository(db)
     game = await make_game(repo)
-    participant, _ = await repo.add_participant(game.id, 10, "Аня")
+    participant, _ = await add(repo, game.id, 10, "Аня")
     await repo.update_profile(participant.id, wishes="термос", about="люблю горы")
     updated = await repo.get_participant(game.id, 10)
     assert updated.wishes == "термос"
@@ -50,8 +59,8 @@ async def test_profile_updates(db):
 async def test_exclusions(db):
     repo = GameRepository(db)
     game = await make_game(repo)
-    a, _ = await repo.add_participant(game.id, 10, "Аня")
-    b, _ = await repo.add_participant(game.id, 11, "Боря")
+    a, _ = await add(repo, game.id, 10, "Аня")
+    b, _ = await add(repo, game.id, 11, "Боря")
     assert await repo.add_exclusion(game.id, a.id, b.id) is True
     assert await repo.add_exclusion(game.id, a.id, b.id) is False
     assert await repo.list_exclusions(game.id) == [(a.id, b.id)]
@@ -62,10 +71,10 @@ async def test_exclusions(db):
 async def test_save_and_clear_pairs(db):
     repo = GameRepository(db)
     game = await make_game(repo)
-    a, _ = await repo.add_participant(game.id, 10, "Аня")
-    b, _ = await repo.add_participant(game.id, 11, "Боря")
-    c, _ = await repo.add_participant(game.id, 12, "Вова")
-    await repo.save_pairs(game.id, [(a.id, b.id), (b.id, c.id), (c.id, a.id)])
+    a, _ = await add(repo, game.id, 10, "Аня")
+    b, _ = await add(repo, game.id, 11, "Боря")
+    c, _ = await add(repo, game.id, 12, "Вова")
+    await save(repo, game.id, [(a.id, b.id), (b.id, c.id), (c.id, a.id)])
     reloaded = await repo.get_game(game.id)
     assert reloaded.is_drawn
     assert len(await repo.list_pairs(game.id)) == 3
@@ -83,22 +92,18 @@ async def test_save_pairs_requires_status(db):
 
     repo = GameRepository(db)
     game = await make_game(repo)
-    a, _ = await repo.add_participant(game.id, 10, "Аня")
-    b, _ = await repo.add_participant(game.id, 11, "Боря")
-    c, _ = await repo.add_participant(game.id, 12, "Вова")
-    await repo.save_pairs(game.id, [(a.id, b.id), (b.id, c.id), (c.id, a.id)])
+    a, _ = await add(repo, game.id, 10, "Аня")
+    b, _ = await add(repo, game.id, 11, "Боря")
+    c, _ = await add(repo, game.id, 12, "Вова")
+    await save(repo, game.id, [(a.id, b.id), (b.id, c.id), (c.id, a.id)])
     with pytest.raises(DrawAlreadyDone):
-        await repo.save_pairs(
-            game.id,
-            [(a.id, c.id), (c.id, b.id), (b.id, a.id)],
-            require_status="registration",
-        )
+        await save(repo, game.id, [(a.id, c.id), (c.id, b.id), (b.id, a.id)])
 
 
 async def test_find_participant(db):
     repo = GameRepository(db)
     game = await make_game(repo)
-    participant, _ = await repo.add_participant(game.id, 555, "Аня", "anya")
+    participant, _ = await add(repo, game.id, 555, "Аня", "anya")
     assert (await repo.find_participant(game.id, "@anya")).id == participant.id
     assert (await repo.find_participant(game.id, "555")).id == participant.id
     assert await repo.find_participant(game.id, "ghost") is None
@@ -107,8 +112,8 @@ async def test_find_participant(db):
 async def test_messages_and_reminders(db):
     repo = GameRepository(db)
     game = await make_game(repo)
-    a, _ = await repo.add_participant(game.id, 10, "Аня")
-    b, _ = await repo.add_participant(game.id, 11, "Боря")
+    a, _ = await add(repo, game.id, 10, "Аня")
+    b, _ = await add(repo, game.id, 11, "Боря")
     await repo.add_message(game.id, a.id, b.id, "привет")
     assert await repo.count_messages(game.id, a.id, b.id) == 1
     assert await repo.count_messages(game.id, b.id, a.id) == 0
@@ -121,8 +126,8 @@ async def test_messages_and_reminders(db):
 async def test_participants_without_wishes(db):
     repo = GameRepository(db)
     game = await make_game(repo)
-    a, _ = await repo.add_participant(game.id, 10, "Аня")
-    b, _ = await repo.add_participant(game.id, 11, "Боря")
+    a, _ = await add(repo, game.id, 10, "Аня")
+    b, _ = await add(repo, game.id, 11, "Боря")
     await repo.update_profile(a.id, wishes="термос", about="горы")
     missing = await repo.participants_without_wishes(game.id)
     assert [p.id for p in missing] == [b.id]

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 import sys
 
 from aiogram import Bot, Dispatcher
@@ -161,6 +162,7 @@ async def run(check_only: bool = False) -> int:
 
 
 def main() -> None:
+    os.umask(0o077)
     check_only = "--check" in sys.argv
     try:
         code = asyncio.run(run(check_only=check_only))

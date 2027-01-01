@@ -13,6 +13,7 @@ from config import Settings
 from const import text as T
 from db.repositories import GameRepository
 from domain.models import format_datetime, status_label
+from handlers.helpers import answer_long
 from handlers.registration import join_by_code
 from services.game_service import GameService
 from services.roster_service import RosterService
@@ -110,4 +111,4 @@ async def status_handler(
                 task=task,
             )
         )
-    await message.answer("\n\n".join(blocks))
+    await answer_long(message, "\n\n".join(blocks))

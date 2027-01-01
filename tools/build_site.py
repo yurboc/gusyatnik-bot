@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parent.parent
 CHANGELOG = ROOT / "CHANGELOG.md"
 OUT = ROOT / "docs" / "changelog.html"
 VERSION = ROOT / "src" / "version.py"
+CHANGELOG_URL = "https://github.com/yurboc/gusyatnik-bot/blob/main/CHANGELOG.md"
 
 INLINE = [
     (re.compile(r"`([^`]+)`"), r"<code>\1</code>"),
@@ -147,8 +148,7 @@ def main() -> None:
 <main>
   <h1>История версий</h1>
   <p>Формат — Keep a Changelog, версии — SemVer. Источник:
-  <a href="https://github.com/yurboc/gusyatnik-bot/blob/main/
-  CHANGELOG.md">CHANGELOG.md</a>.</p>
+  <a href="{CHANGELOG_URL}">CHANGELOG.md</a>.</p>
 {body}
   <footer>
     <a href="./">← На главную</a> · Гусятник {version}

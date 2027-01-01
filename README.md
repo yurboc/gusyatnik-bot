@@ -1,6 +1,6 @@
 # Гусятник — Telegram-бот для тайного Санты в турклубе
 
-![version](https://img.shields.io/badge/version-2.3.0-2ea043)
+![version](https://img.shields.io/badge/version-2.3.1-2ea043)
 ![python](https://img.shields.io/badge/python-3.12-3776ab)
 ![tests](https://img.shields.io/badge/tests-passing-2ea043)
 
@@ -64,7 +64,7 @@
 | `/help`, `/cancel`, `/version` | все | справка, выход из диалога, версия |
 
 Если играешь в нескольких играх, номер уточняется через `#`: `/ask #3 текст`, `/hint #3 текст`.
-Организаторские команды номер игры тоже понимают как `#N`: `/add #3 123456789 Имя`, `/kick #3 @nick`, `/exclude #3 @a @b`.
+Команды без других аргументов (`/draw`, `/close`, `/purge` и т. п.) принимают `3` или `#3`, а с участниками — только `#N`: `/add #3 123456789 Имя`, `/kick #3 @nick`, `/exclude #3 @a @b`.
 `/wishes`, `/ask` и `/hint` работают только в личке с ботом — в общем чате бот отказывает, чтобы не терять анонимность.
 В общем чате сообщения бота не упоминают организаторские команды: после
 жеребьёвки, отмены и при повторном создании игры участники не видят `/draw`
@@ -74,11 +74,11 @@
 
 ## Быстрый старт
 
-Нужен Python 3.9+ и токен от [@BotFather](https://t.me/BotFather).
+Нужен Python 3.11+ и токен от [@BotFather](https://t.me/BotFather).
 
 ```bash
 git clone git@github.com:yurboc/gusyatnik-bot.git && cd gusyatnik-bot
-python3 -m venv venv && source venv/bin/activate
+python3.12 -m venv venv && source venv/bin/activate
 pip install -r requirements.txt -r requirements-dev.txt   # dev: тесты и линтеры
 cp .env.example .env      # вписать BOT_TOKEN и ADMIN_IDS
 cd src && python -u bot_main.py
@@ -166,9 +166,9 @@ git tag -a v1.4.0 -m "Гусятник 1.4.0" && git push origin v1.4.0
 
 ```bash
 source venv/bin/activate
-pytest                                   # 52 теста, включая сквозной сценарий
-black --check src tests
-flake8 src tests
+pytest                                   # 84 теста, включая сквозной сценарий
+black --check src tests deploy tools
+flake8 src tests deploy tools
 ```
 
 Тесты не ходят в сеть: сквозной сценарий (`tests/test_handlers.py`) гоняет

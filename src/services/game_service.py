@@ -7,13 +7,12 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import List, Optional, Tuple
 
-from const.limits import MAX_PARTICIPANTS, MIN_PARTICIPANTS, STATUS_REGISTRATION
+from const.limits import MAX_PARTICIPANTS, STATUS_REGISTRATION
 from db.database import Database
 from db.repositories import GameRepository
 from domain.draw import (
     DrawAlreadyDone,
     DrawError,
-    NotEnoughParticipants,
     blocked_participants,
     draw_pairs,
 )
@@ -133,16 +132,14 @@ class GameService:
         if not game.is_registration:
             raise DrawAlreadyDone("жеребьёвка уже проводилась")
 
-        participants = await self.repo.list_participants(game_id)
-        if len(participants) < MIN_PARTICIPANTS:
-            raise NotEnoughParticipants(len(participants))
-        by_id = {p.id: p for p in participants}
-
         def compute(ids, exclusions):
             rng = make_rng(seed)
             return draw_pairs(ids, exclusions, rng=rng, attempts=300)
 
-        pairs = await self.repo.draw_atomic(game_id, compute, STATUS_REGISTRATION)
+        participants, pairs = await self.repo.draw_atomic(
+            game_id, compute, STATUS_REGISTRATION
+        )
+        by_id = {p.id: p for p in participants}
         await self.repo.record_event("draw_done", game_id)
         logger.info("Жеребьёвка игры %s: %s пар", game_id, len(pairs))
         return DrawResult(

@@ -34,5 +34,7 @@ docs/*.finalize-summary.json
 docs/*.delivery.json
 docs/*.browser-check.json
 
+deploy/backup.env
+
 # аудит не публикуем на Pages
 docs/audit/

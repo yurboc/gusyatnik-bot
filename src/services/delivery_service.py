@@ -16,7 +16,7 @@ from aiogram.exceptions import (
 
 from const import text as T
 from domain.models import Game, Participant, format_datetime
-from handlers.helpers import split_message
+from domain.textsplit import split_message
 
 logger = logging.getLogger(__name__)
 
@@ -106,22 +106,28 @@ class DeliveryService:
         return report
 
     async def notify(self, user_id: int, message: str, reply_markup=None) -> bool:
-        for attempt in (1, 2):
+        """Отправляет текст любой длины; повторяется только несданная часть."""
+        chunks = split_message(message)
+        for index, chunk in enumerate(chunks):
+            markup = reply_markup if index == len(chunks) - 1 else None
+            if not await self._send_chunk(user_id, chunk, markup):
+                return False
+        return True
+
+    async def _send_chunk(self, chat_id: int, text: str, reply_markup) -> bool:
+        for _attempt in (1, 2):
             try:
-                chunks = split_message(message)
-                for index, chunk in enumerate(chunks):
-                    markup = reply_markup if index == len(chunks) - 1 else None
-                    await self.bot.send_message(user_id, chunk, reply_markup=markup)
+                await self.bot.send_message(chat_id, text, reply_markup=reply_markup)
                 return True
             except TelegramRetryAfter as exc:
                 wait = min(exc.retry_after, 30)
                 logger.info("Лимит Telegram: жду %s с и повторяю", wait)
                 await asyncio.sleep(wait + 0.2)
             except TelegramNetworkError as exc:
-                logger.warning("Сетевая ошибка при отправке %s: %s", user_id, exc)
+                logger.warning("Сетевая ошибка при отправке %s: %s", chat_id, exc)
                 await asyncio.sleep(1.0)
             except TelegramAPIError as exc:
-                logger.warning("Не смог написать %s: %s", user_id, exc)
+                logger.warning("Не смог написать %s: %s", chat_id, exc)
                 return False
         return False
 

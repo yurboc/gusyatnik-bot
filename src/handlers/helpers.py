@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import List, Optional, Tuple
+import re
+from typing import Optional, Tuple
 
 from aiogram.types import ForceReply, Message
 
@@ -10,6 +11,7 @@ from config import Settings
 from const import text as T
 from db.repositories import GameRepository
 from domain.models import Game, format_datetime
+from domain.textsplit import split_message
 
 
 def is_admin(game: Game, user_id: int, settings: Settings) -> bool:
@@ -33,18 +35,29 @@ def game_details(game: Game, tz) -> str:
     return "".join(parts)
 
 
-def split_game_arg(args: str) -> Tuple[Optional[int], str]:
-    """Разбирает аргументы команды: номер игры — только как «#N».
+_GAME_ARG = re.compile(r"#(\d{1,9})(?:\s+(.*))?", flags=re.S)
+_ONLY_GAME = re.compile(r"#?(\d{1,9})")
 
-    Всё остальное считается полезной нагрузкой команды, чтобы user_id
-    и прочие числа не принимались за id игры.
+
+def split_game_arg(args: str) -> Tuple[Optional[int], str]:
+    """Для команд с данными: номер игры — только «#N», остальное — данные.
+
+    Так user_id и прочие числа не принимаются за номер игры.
     """
     raw = (args or "").strip()
-    if raw.startswith("#"):
-        head, _, rest = raw[1:].partition(" ")
-        if head.isdigit():
-            return int(head), rest.strip()
+    match = _GAME_ARG.fullmatch(raw)
+    if match:
+        return int(match.group(1)), (match.group(2) or "").strip()
     return None, raw
+
+
+def parse_game_only(args: str) -> Tuple[Optional[int], bool]:
+    """Для команд без данных: «», «3» или «#3». Возвращает (номер, корректно ли)."""
+    raw = (args or "").strip()
+    if not raw:
+        return None, True
+    match = _ONLY_GAME.fullmatch(raw)
+    return (int(match.group(1)), True) if match else (None, False)
 
 
 async def resolve_game(
@@ -79,39 +92,22 @@ async def resolve_game(
     return None
 
 
-def split_message(text: str, limit: int = 4000) -> List[str]:
-    """Режет длинный текст на части по строкам (лимит Telegram — 4096)."""
-    if len(text) <= limit:
-        return [text]
-    parts: List[str] = []
-    current = ""
-    for line in text.split("\n"):
-        if len(current) + len(line) + 1 <= limit:
-            current = f"{current}\n{line}" if current else line
-        else:
-            if current:
-                parts.append(current)
-            while len(line) > limit:
-                parts.append(line[:limit])
-                line = line[limit:]
-            current = line
-    if current:
-        parts.append(current)
-    return parts
-
-
 async def answer_long(message: Message, text: str) -> None:
     for chunk in split_message(text):
         await message.answer(chunk)
 
 
-def dialog_reply_markup(message: Message) -> Optional[ForceReply]:
-    """В группе просим отвечать именно на сообщение бота (ForceReply).
+async def prompt(message: Message, text: str) -> None:
+    """Вопрос диалога /newgame.
 
-    При privacy mode обычный текст в группе бот не видит, а ответ на своё
-    сообщение Telegram доставляет даже без права читать все сообщения.
-    selective=True — клавиатуру видит только тот, кто вызвал команду.
+    В группе при privacy mode бот видит только ответы на свои сообщения.
+    ForceReply(selective=True) действует на автора сообщения, на которое бот
+    отвечает, поэтому вопрос обязательно шлётся через reply.
     """
     if message.chat.type == "private":
-        return None
-    return ForceReply(selective=True, input_field_placeholder="Ответ боту")
+        await message.answer(text)
+        return
+    await message.reply(
+        text,
+        reply_markup=ForceReply(selective=True, input_field_placeholder="Ответ боту"),
+    )

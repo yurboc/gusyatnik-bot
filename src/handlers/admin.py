@@ -29,11 +29,13 @@ from domain.draw import (
     NotEnoughParticipants,
     UnsolvableDraw,
 )
-from domain.models import parse_user_datetime, utcnow
+from domain.models import is_past_date, parse_user_datetime, utcnow
 from handlers.helpers import (
-    dialog_reply_markup,
+    answer_long,
     game_details,
     is_admin,
+    parse_game_only,
+    prompt,
     resolve_game,
     split_game_arg,
 )
@@ -55,14 +57,22 @@ async def _admin_game(
     settings: Settings,
     command: CommandObject,
     allow_inactive: bool = False,
+    takes_data: bool = False,
 ) -> Optional[tuple]:
-    """Возвращает (игра, остаток аргументов) или None, уже ответив в чат.
+    """Возвращает (игра, данные команды) или None, уже ответив в чат.
 
-    Номер игры — только `#N`; остальное уходит команде как payload,
-    поэтому `/add 123456789 Иван` и `/exclude @a @b` разбираются верно.
+    Команды с данными (`takes_data`) принимают номер только как `#N`,
+    остальные — и `N`, и `#N`; лишние аргументы не игнорируются.
     """
     user = message.from_user
-    game_id, payload = split_game_arg(command.args or "")
+    if takes_data:
+        game_id, payload = split_game_arg(command.args or "")
+    else:
+        game_id, valid = parse_game_only(command.args or "")
+        payload = ""
+        if not valid:
+            await message.answer(T.NO_ARGS_USAGE.format(command=command.command))
+            return None
     if user is not None and game_id is None and message.chat.type == "private":
         games = await repo.active_games_of_admin(user.id)
         if len(games) > 1:
@@ -80,6 +90,14 @@ async def _admin_game(
         await message.answer(T.ADMIN_ONLY)
         return None
     return game, payload
+
+
+def date_error(raw: str, tz) -> str:
+    return T.PAST_DATE if is_past_date(raw, tz) else T.BAD_DATETIME
+
+
+def game_line(game) -> str:
+    return T.GAME_LINE.format(title=T.e(game.title), game_id=game.id)
 
 
 # --- создание игры ---
@@ -106,24 +124,30 @@ async def newgame_handler(
         chat_id = message.chat.id
     await state.set_state(NewGame.title)
     await state.update_data(chat_id=chat_id)
-    await message.answer(T.ASK_TITLE, reply_markup=dialog_reply_markup(message))
+    await prompt(message, T.ASK_TITLE)
 
 
 @router.message(NewGame.title, dialog_input)
 async def newgame_title(message: Message, state: FSMContext) -> None:
+    if message.text is None:
+        await prompt(message, T.TEXT_ONLY)
+        return
     title = (message.text or "").strip()
     if title.lower().startswith("/skip"):
         title = "Гусятник"
     if not title or len(title) > MAX_TITLE:
-        await message.answer(T.BAD_TITLE, reply_markup=dialog_reply_markup(message))
+        await prompt(message, T.BAD_TITLE)
         return
     await state.update_data(title=title)
     await state.set_state(NewGame.budget)
-    await message.answer(T.ASK_BUDGET, reply_markup=dialog_reply_markup(message))
+    await prompt(message, T.ASK_BUDGET)
 
 
 @router.message(NewGame.budget, dialog_input)
 async def newgame_budget(message: Message, state: FSMContext) -> None:
+    if message.text is None:
+        await prompt(message, T.TEXT_ONLY)
+        return
     raw = (message.text or "").strip()
     budget = None
     if raw.lower().startswith("/skip") or raw in {"-", "—", "нет"}:
@@ -131,38 +155,36 @@ async def newgame_budget(message: Message, state: FSMContext) -> None:
     else:
         budget = raw.replace("₽", "").replace("руб", "").strip() or None
         if budget and len(budget) > MAX_BUDGET:
-            await message.answer(
-                T.BAD_BUDGET.format(limit=MAX_BUDGET),
-                reply_markup=dialog_reply_markup(message),
-            )
+            await prompt(message, T.BAD_BUDGET.format(limit=MAX_BUDGET))
             return
     await state.update_data(budget=budget)
     await state.set_state(NewGame.event_at)
-    await message.answer(T.ASK_EVENT_AT, reply_markup=dialog_reply_markup(message))
+    await prompt(message, T.ASK_EVENT_AT)
 
 
 @router.message(NewGame.event_at, dialog_input)
 async def newgame_event_at(
     message: Message, state: FSMContext, settings: Settings
 ) -> None:
+    if message.text is None:
+        await prompt(message, T.TEXT_ONLY)
+        return
     raw = (message.text or "").strip()
     event_at = None
     if not raw.lower().startswith("/skip") and raw not in {"-", "—", "нет"}:
         event_at = parse_user_datetime(raw, settings.timezone)
         if event_at is None:
-            await message.answer(
-                T.BAD_DATETIME, reply_markup=dialog_reply_markup(message)
-            )
+            await prompt(message, date_error(raw, settings.timezone))
             return
     await state.update_data(event_at=event_at.isoformat() if event_at else None)
     await state.set_state(NewGame.reg_deadline)
-    await message.answer(
+    await prompt(
+        message,
         (
             T.ASK_REG_DEADLINE_GROUP
             if message.chat.type != "private"
             else T.ASK_REG_DEADLINE
         ),
-        reply_markup=dialog_reply_markup(message),
     )
 
 
@@ -173,14 +195,15 @@ async def newgame_reg_deadline(
     service: GameService,
     settings: Settings,
 ) -> None:
+    if message.text is None:
+        await prompt(message, T.TEXT_ONLY)
+        return
     raw = (message.text or "").strip()
     reg_deadline = None
     if not raw.lower().startswith("/skip") and raw not in {"-", "—", "нет"}:
         reg_deadline = parse_user_datetime(raw, settings.timezone, end_of_day=True)
         if reg_deadline is None:
-            await message.answer(
-                T.BAD_DATETIME, reply_markup=dialog_reply_markup(message)
-            )
+            await prompt(message, date_error(raw, settings.timezone))
             return
 
     data = await state.get_data()
@@ -189,9 +212,7 @@ async def newgame_reg_deadline(
         from datetime import datetime as _dt
 
         if reg_deadline > _dt.fromisoformat(event_raw):
-            await message.answer(
-                T.BAD_DEADLINE_ORDER, reply_markup=dialog_reply_markup(message)
-            )
+            await prompt(message, T.BAD_DEADLINE_ORDER)
             return
     await state.clear()
     event_at = data.get("event_at")
@@ -257,7 +278,7 @@ async def draw_handler(
     resolved = await _admin_game(message, repo, settings, command)
     if resolved is None:
         return
-    game, payload = resolved
+    game, _ = resolved
     if not game.is_registration:
         await message.answer(T.DRAW_NOT_REGISTRATION)
         return
@@ -314,7 +335,8 @@ async def resetdraw_handler(
         await message.answer(T.PAIRS_NOT_DRAWN)
         return
     await message.answer(
-        T.DRAW_CONFIRM_RESET, reply_markup=confirm_keyboard("reset", game.id)
+        T.DRAW_CONFIRM_RESET + game_line(game),
+        reply_markup=confirm_keyboard("reset", game.id),
     )
 
 
@@ -328,7 +350,7 @@ async def exclude_handler(
     repo: GameRepository,
     settings: Settings,
 ) -> None:
-    resolved = await _admin_game(message, repo, settings, command)
+    resolved = await _admin_game(message, repo, settings, command, takes_data=True)
     if resolved is None:
         return
     game, payload = resolved
@@ -366,7 +388,7 @@ async def unexclude_handler(
     repo: GameRepository,
     settings: Settings,
 ) -> None:
-    resolved = await _admin_game(message, repo, settings, command)
+    resolved = await _admin_game(message, repo, settings, command, takes_data=True)
     if resolved is None:
         return
     game, payload = resolved
@@ -410,8 +432,9 @@ async def exclusions_handler(
         b = participants.get(b_id)
         if a and b:
             items.append(f"• {T.e(a.display_name)} ↔ {T.e(b.display_name)}")
-    await message.answer(
-        T.EXCLUSIONS_LIST.format(title=T.e(game.title), items="\n".join(items) or "—")
+    await answer_long(
+        message,
+        T.EXCLUSIONS_LIST.format(title=T.e(game.title), items="\n".join(items) or "—"),
     )
 
 
@@ -433,7 +456,8 @@ async def pairs_handler(
         await message.answer(T.PAIRS_NOT_DRAWN)
         return
     await message.answer(
-        T.PAIRS_CONFIRM, reply_markup=confirm_keyboard("pairs", game.id)
+        T.PAIRS_CONFIRM + game_line(game),
+        reply_markup=confirm_keyboard("pairs", game.id),
     )
 
 
@@ -452,7 +476,8 @@ async def publish_handler(
         await message.answer(T.PUBLISH_NEED_DRAWN)
         return
     await message.answer(
-        T.PUBLISH_CONFIRM, reply_markup=confirm_keyboard("publish", game.id)
+        T.PUBLISH_CONFIRM + game_line(game),
+        reply_markup=confirm_keyboard("publish", game.id),
     )
 
 
@@ -471,7 +496,8 @@ async def close_handler(
         return
     game, payload = resolved
     await message.answer(
-        T.CLOSE_CONFIRM, reply_markup=confirm_keyboard("close", game.id)
+        T.CLOSE_CONFIRM + game_line(game),
+        reply_markup=confirm_keyboard("close", game.id),
     )
 
 
@@ -487,7 +513,8 @@ async def cancelgame_handler(
         return
     game, payload = resolved
     await message.answer(
-        T.CANCEL_CONFIRM, reply_markup=confirm_keyboard("cancelgame", game.id)
+        T.CANCEL_CONFIRM + game_line(game),
+        reply_markup=confirm_keyboard("cancelgame", game.id),
     )
 
 
@@ -502,7 +529,7 @@ async def add_handler(
     roster: RosterService,
     settings: Settings,
 ) -> None:
-    resolved = await _admin_game(message, repo, settings, command)
+    resolved = await _admin_game(message, repo, settings, command, takes_data=True)
     if resolved is None:
         return
     game, payload = resolved
@@ -516,14 +543,12 @@ async def add_handler(
     if game.reg_deadline is not None and game.reg_deadline < utcnow():
         await message.answer(T.ADD_DEADLINE)
         return
-    if await repo.count_participants(game.id) >= MAX_PARTICIPANTS:
-        await message.answer(T.ADD_FULL)
-        return
     user_id = int(parts[0])
     name = parts[1].strip() if len(parts) > 1 else str(user_id)
-    _, created = await repo.add_participant(game.id, user_id, name, None)
-    if not created:
-        await message.answer(T.ADD_EXISTS)
+    status = await repo.join_atomic(game.id, user_id, name, None, MAX_PARTICIPANTS)
+    refusal = {"already": T.ADD_EXISTS, "full": T.ADD_FULL, "closed": T.ADD_CLOSED}
+    if status != "ok":
+        await message.answer(refusal.get(status, T.GAME_NOT_FOUND))
         return
     count = await repo.count_participants(game.id)
     await message.answer(T.ADD_OK.format(name=T.e(name), count=count))
@@ -540,7 +565,7 @@ async def kick_handler(
     roster: RosterService,
     settings: Settings,
 ) -> None:
-    resolved = await _admin_game(message, repo, settings, command)
+    resolved = await _admin_game(message, repo, settings, command, takes_data=True)
     if resolved is None:
         return
     game, payload = resolved
@@ -555,7 +580,9 @@ async def kick_handler(
     if participant is None:
         await message.answer(T.KICK_NOT_FOUND)
         return
-    await repo.remove_participant(participant.id)
+    if not await repo.leave_atomic(game.id, participant.user_id):
+        await message.answer(T.KICK_CLOSED)
+        return
     await message.answer(T.KICK_OK.format(name=T.e(participant.display_name)))
     await roster.announce(
         game.id,
@@ -579,7 +606,7 @@ async def purge_handler(
         await message.answer(T.PURGE_ACTIVE)
         return
     await message.answer(
-        T.PURGE_CONFIRM.format(title=T.e(game.title)),
+        T.PURGE_CONFIRM.format(title=T.e(game.title)) + game_line(game),
         reply_markup=confirm_keyboard("purge", game.id),
     )
 
@@ -675,8 +702,8 @@ async def confirm_callback(
         body = T.PAIRS_HEADER.format(
             title=T.e(game.title), lines="\n".join(lines) or T.PAIRS_EMPTY
         )
-        await query.bot.send_message(query.from_user.id, body)
-        text = T.PAIRS_SENT_DM
+        sent = await delivery.notify(query.from_user.id, body)
+        text = T.PAIRS_SENT_DM if sent else T.SEND_FAILED
     elif action == "publish":
         pairs = await repo.list_pairs(game.id)
         lines = pairs_lines(participants, pairs, mention=True)
@@ -684,14 +711,14 @@ async def confirm_callback(
             title=T.e(game.title), lines="\n".join(lines) or "—"
         )
         if game.has_chat:
-            await query.bot.send_message(game.chat_id, body)
-            text = T.PUBLISH_DONE
+            sent = await delivery.notify(game.chat_id, body)
+            text = T.PUBLISH_DONE if sent else T.SEND_FAILED
         else:
             # Бота в чате нет: отдаём готовый текст организатору для пересылки.
-            await query.bot.send_message(
+            sent = await delivery.notify(
                 query.from_user.id, body + "\n\n" + T.PUBLISH_DM_NOTE
             )
-            text = T.PUBLISH_DM_SENT
+            text = T.PUBLISH_DM_SENT if sent else T.SEND_FAILED
     elif action == "close":
         await repo.set_status(game.id, STATUS_FINISHED)
         done = T.CLOSE_DONE.format(title=T.e(game.title))

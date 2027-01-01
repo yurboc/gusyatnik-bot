@@ -21,10 +21,10 @@ cd src && python bot_main.py --check   # проверка конфига и сх
 ## Проверки перед коммитом
 
 ```bash
-source venv/bin/activate
-black --check src tests
-flake8 src tests        # .flake8: 88, E203/E701
-pytest                  # 57 тестов, сеть не нужна
+source venv312/bin/activate   # или venv/, если в нём Python 3.11+
+black --check src tests deploy tools
+flake8 src tests deploy tools        # .flake8: 88, E203/E701
+pytest                  # 84 теста, сеть не нужна
 ```
 
 ## Конвенции
@@ -43,7 +43,7 @@ pytest                  # 57 тестов, сеть не нужна
 - Даты: храним ISO UTC, показываем в `TIMEZONE`; разбор ввода —
   `domain.models.parse_user_datetime`.
 - Жеребьёвка: только `domain.draw.draw_pairs` (перестановка с отбраковкой +
-  поиск гамильтонова цикла), затем `validate_pairs`.
+  поиск паросочетания), затем `validate_pairs`.
 - Коммиты: `feat:`, `fix:`, `docs:`, `test:`, `chore:`; тело — по-русски,
   трейлер `Co-authored-by: Hermes Agent <hermes@localhost>`.
 - Антифлуд (`middleware/throttle.py`) стоит **только** на callback_query:
@@ -56,7 +56,8 @@ pytest                  # 57 тестов, сеть не нужна
 - Статистика — таблица `events` (`repo.record_event`), только агрегаты и никаких
   персональных данных; `/stats` не отдаётся организаторам игры.
 - Бэкап БД — `deploy/backup.py` (sqlite3.backup + integrity_check, без CLI);
-  cron ставится пользовательский, не системный.
+  cron ставится пользовательский, не системный. Второй сервер —
+  в `deploy/backup.env` (вне git).
 - `requirements.txt` — только рантайм; pytest/black/flake8 живут в
   `requirements-dev.txt`. В Docker ставится первый файл.
 - Docker: `Dockerfile` (python:3.12-slim, non-root UID 10001) и compose с

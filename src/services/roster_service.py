@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from typing import List
+from typing import Dict, List, Optional, Set, Tuple
 
 from const import text as T
 from db.repositories import GameRepository
@@ -20,17 +20,38 @@ def roster_lines(participants) -> str:
 
 
 class RosterService:
-    """После входа/выхода участника рассылает всем актуальный список."""
+    """После входа/выхода участника рассылает всем актуальный список.
+
+    Пока рассылка по игре идёт, новые изменения копятся и уходят следующей
+    одной пачкой: всплеск входов не превращается в n отдельных рассылок.
+    """
 
     def __init__(self, repo: GameRepository, delivery: DeliveryService):
         self.repo = repo
         self.delivery = delivery
+        self._pending: Dict[int, List[Tuple[str, Optional[int]]]] = {}
+        self._busy: Set[int] = set()
 
     async def announce(
         self,
         game_id: int,
         event: str,
-        skip_user_id: int | None = None,
+        skip_user_id: Optional[int] = None,
+    ) -> int:
+        self._pending.setdefault(game_id, []).append((event, skip_user_id))
+        if game_id in self._busy:
+            return 0
+        self._busy.add(game_id)
+        sent = 0
+        try:
+            while self._pending.get(game_id):
+                sent += await self._broadcast(game_id, self._pending.pop(game_id))
+        finally:
+            self._busy.discard(game_id)
+        return sent
+
+    async def _broadcast(
+        self, game_id: int, changes: List[Tuple[str, Optional[int]]]
     ) -> int:
         game = await self.repo.get_game(game_id)
         if game is None:
@@ -40,11 +61,13 @@ class RosterService:
             return 0
         body = T.ROSTER_CHANGED.format(
             title=T.e(game.title),
-            event=T.e(event),
+            event="\n".join(T.e(event) for event, _ in changes),
             count=len(participants),
             list=roster_lines(participants),
         )
-        targets: List[int] = [
+        # Автора пропускаем, только если в пачке лишь его собственное изменение.
+        skip_user_id = changes[0][1] if len(changes) == 1 else None
+        targets = [
             person.user_id for person in participants if person.user_id != skip_user_id
         ]
         sent = await self.delivery.notify_many(targets, body)

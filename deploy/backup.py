@@ -44,9 +44,15 @@ def default_db() -> Path:
 
 
 def make_backup(db_path: Path, dest: Path, keep: int) -> Path:
-    dest.mkdir(parents=True, exist_ok=True)
+    if not dest.exists() or dest == BASE / "backups":
+        dest.mkdir(parents=True, exist_ok=True)
+        dest.chmod(0o700)
     stamp = datetime.now().strftime("%Y-%m-%d-%H%M")
     target = dest / f"gusyatnik-{stamp}.db"
+
+    # Файл создаётся сразу закрытым: в копии пары, пожелания и переписка.
+    target.touch(mode=0o600, exist_ok=True)
+    target.chmod(0o600)
 
     source = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
     copy = sqlite3.connect(target)

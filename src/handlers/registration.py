@@ -205,11 +205,13 @@ async def wishes_input(
         await message.answer(T.TEXT_ONLY)
         return
     raw = message.text.strip()
-    if raw.lower() in {"/skip", "пропустить", "-"}:
+    if raw == "-":
+        wishes: Optional[str] = None
+    elif raw.lower() in {"/skip", "пропустить"}:
         data = await state.get_data()
         pid = data.get("participant_id")
         existing = await service.repo.get_participant_by_id(int(pid)) if pid else None
-        wishes: Optional[str] = existing.wishes if existing else None
+        wishes = existing.wishes if existing else None
     elif len(raw) > MAX_WISHES:
         await message.answer(T.WISHES_TOO_LONG.format(limit=MAX_WISHES))
         return
@@ -232,11 +234,13 @@ async def about_input(
         await message.answer(T.TEXT_ONLY)
         return
     raw = message.text.strip()
-    if raw.lower() in {"/skip", "пропустить", "-"}:
+    if raw == "-":
+        about: Optional[str] = None
+    elif raw.lower() in {"/skip", "пропустить"}:
         data = await state.get_data()
         pid = data.get("participant_id")
         existing = await service.repo.get_participant_by_id(int(pid)) if pid else None
-        about: Optional[str] = existing.about if existing else None
+        about = existing.about if existing else None
     elif len(raw) > MAX_ABOUT:
         await message.answer(T.WISHES_TOO_LONG.format(limit=MAX_ABOUT))
         return
@@ -275,13 +279,10 @@ async def leave_handler(
     user = message.from_user
     if user is None:
         return
-    games = [
-        game
-        for game in await service.repo.list_games_for_user(user.id)
-        if game.is_registration
-    ]
+    joined = await service.repo.list_games_for_user(user.id)
+    games = [game for game in joined if game.is_registration]
     if not games:
-        await message.answer(T.LEAVE_TOO_LATE)
+        await message.answer(T.LEAVE_TOO_LATE if joined else T.LEAVE_NO_GAME)
         return
     raw = (command.args or "").strip().lstrip("#")
     if raw.isdigit():
